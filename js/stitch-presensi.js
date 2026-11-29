@@ -7,15 +7,125 @@
     function setClockBtnLoading(loading, label) {
       const inBtn = document.getElementById('clockInBtn');
       const inTitle = document.getElementById('clockInBtnTitle');
+      const inIcon = document.getElementById('clockInBtnIcon');
       if (inBtn) {
         inBtn.disabled = Boolean(loading);
-        inBtn.classList.toggle('opacity-75', Boolean(loading));
+        inBtn.classList.toggle('opacity-80', Boolean(loading));
         inBtn.classList.toggle('pointer-events-none', Boolean(loading));
+      }
+      if (inIcon) {
+        if (loading) {
+          inIcon.textContent = 'progress_activity';
+          inIcon.classList.add('animate-spin');
+        } else {
+          inIcon.classList.remove('animate-spin');
+        }
       }
       if (loading && inTitle && label) {
         inTitle.textContent = label;
       }
     }
+
+    function getTodayLemburState() {
+      const todayIso = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+      const logs = Array.isArray(state.userLogs) ? state.userLogs : [];
+      const todayRows = logs.filter(l => String(l.Tanggal || '').slice(0, 10) === todayIso);
+      const masuk = todayRows.find(l => {
+        const j = String(l['Jenis Absen'] || '').toUpperCase();
+        return j === 'MASUK LEMBUR' || j === 'LEMBUR';
+      });
+      const pulang = todayRows.find(l => String(l['Jenis Absen'] || '').toUpperCase() === 'PULANG LEMBUR');
+      return { masuk, pulang };
+    }
+
+    function updateLemburBtnUI() {
+      const btn = document.getElementById('btnLemburPresensi');
+      const icon = document.getElementById('btnLemburIcon');
+      const title = document.getElementById('btnLemburTitle');
+      if (!btn || !title) return;
+      const { masuk, pulang } = getTodayLemburState();
+      if (icon) icon.classList.remove('animate-spin');
+      btn.disabled = false;
+      btn.classList.remove('opacity-75', 'pointer-events-none');
+      if (masuk && pulang) {
+        btn.className = 'tap-effect w-full py-3 px-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-bold text-xs shadow-xs border border-emerald-200 dark:border-emerald-800 flex items-center justify-center gap-1.5 transition-all cursor-pointer';
+        if (icon) { icon.textContent = 'task_alt'; icon.className = 'material-symbols-outlined text-[19px] text-emerald-600'; }
+        title.textContent = `Lembur ${masuk.Jam || ''}–${pulang.Jam || ''}`;
+      } else if (masuk) {
+        btn.className = 'tap-effect w-full py-3 px-3 rounded-2xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-xs shadow-xs border border-violet-500 flex items-center justify-center gap-1.5 transition-all cursor-pointer';
+        if (icon) { icon.textContent = 'timer_off'; icon.className = 'material-symbols-outlined text-[19px] text-white'; }
+        title.textContent = 'Selesai Lembur';
+      } else {
+        btn.className = 'tap-effect w-full py-3 px-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-200 font-bold text-xs shadow-xs border border-indigo-200/90 dark:border-indigo-800/80 flex items-center justify-center gap-1.5 transition-all cursor-pointer';
+        if (icon) { icon.textContent = 'more_time'; icon.className = 'material-symbols-outlined text-[19px] text-indigo-600 dark:text-indigo-400'; }
+        title.textContent = 'Mulai Lembur';
+      }
+    }
+
+    async function startLemburFlow() {
+      if (_isClockActionInFlight) return;
+      if (!state.currentUser?.nip) {
+        Swal.fire('Perhatian', 'Data pegawai belum termuat.', 'warning');
+        return;
+      }
+      const { masuk, pulang } = getTodayLemburState();
+      if (masuk && pulang) {
+        Swal.fire('Lembur Selesai', `Presensi lembur hari ini sudah selesai (${masuk.Jam} – ${pulang.Jam} WITA).`, 'info');
+        return;
+      }
+      const jenis = masuk ? 'PULANG LEMBUR' : 'MASUK LEMBUR';
+      const label = masuk ? 'Selesai Lembur' : 'Mulai Lembur';
+
+      const promptRes = await Swal.fire({
+        title: `Presensi ${label}`,
+        input: 'textarea',
+        inputLabel: 'Uraian kegiatan / pekerjaan lembur',
+        inputPlaceholder: 'Contoh: Penyusunan dokumen RKPD / Evaluasi Renja...',
+        inputValue: masuk ? (masuk.Ket || 'Selesai Kerja Lembur') : '',
+        showCancelButton: true,
+        confirmButtonText: `Kirim ${label}`,
+        cancelButtonText: 'Batal',
+        confirmButtonColor: '#4f46e5',
+        inputValidator: (v) => (!String(v || '').trim() ? 'Tuliskan uraian kegiatan lembur terlebih dahulu.' : undefined),
+      });
+      if (!promptRes.isConfirmed) return;
+
+      _isClockActionInFlight = true;
+      const btn = document.getElementById('btnLemburPresensi');
+      const icon = document.getElementById('btnLemburIcon');
+      const title = document.getElementById('btnLemburTitle');
+      if (btn) { btn.disabled = true; btn.classList.add('opacity-75', 'pointer-events-none'); }
+      if (icon) { icon.textContent = 'progress_activity'; icon.classList.add('animate-spin'); }
+      if (title) title.textContent = 'Mengirim...';
+
+      try {
+        const locName = state.currentLocation ? state.currentLocation.nama_lokasi : 'Kantor BAPPERIDA';
+        const gps = await getRealPosition();
+        const res = await fetch('/api/stitch/absen', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nip: state.currentUser.nip,
+            jenis,
+            lokasi: locName,
+            koordinat: `${gps.lat.toFixed(6)},${gps.lng.toFixed(6)}`,
+            akurasi: Math.round(gps.acc || 15),
+            ket: String(promptRes.value || 'Kerja Lembur').trim(),
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.ok) throw new Error(json.message || `HTTP ${res.status}`);
+        showDynamicIsland({ type: 'success', title: `${label} Tercatat`, message: `${json.record?.Jam ? json.record.Jam + ' WITA' : (json.witaTime || '')} • ${locName}` });
+        if (typeof loadRealUserData === 'function') await loadRealUserData(state.currentUser.nip);
+      } catch (err) {
+        Swal.fire('Gagal Presensi Lembur', err?.message || 'Tidak dapat mengirim presensi lembur.', 'error');
+      } finally {
+        _isClockActionInFlight = false;
+        updateLemburBtnUI();
+      }
+    }
+    window.startLemburFlow = startLemburFlow;
+    window.updateLemburBtnUI = updateLemburBtnUI;
 
     function getStitchFaceContext() {
       if (state.currentUser && !window.MY_ID) window.MY_ID = String(state.currentUser.id || '');
@@ -476,9 +586,10 @@
         if (inBtn) {
           inBtn.className = "tap-effect w-full flex items-center justify-center gap-2.5 py-3.5 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-extrabold text-sm shadow-[0_6px_20px_rgba(37,99,235,0.28)] border border-blue-500 transition-all cursor-pointer";
         }
-        if (inIcon) inIcon.textContent = 'login';
+        if (inIcon) { inIcon.classList.remove('animate-spin'); inIcon.textContent = 'login'; }
         if (inTitle) inTitle.textContent = 'PRESENSI MASUK';
       }
+      updateLemburBtnUI();
     }
 
     /* ── 4B. DIRECT MONTH & YEAR PICKER LOGIC ────────────────────────── */

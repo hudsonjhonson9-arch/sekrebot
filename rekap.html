@@ -275,6 +275,71 @@
       </div>
     </details>
 
+    <!-- 7. Rekap & Cetak Daftar Hadir Lembur -->
+    <section id="sectionRekapLembur" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[20px]">more_time</span>
+          </div>
+          <div>
+            <h2 class="text-sm font-extrabold text-slate-900 dark:text-white">Rekap &amp; Daftar Hadir Lembur Pegawai</h2>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Hitung otomatis durasi presensi lembur, arsipkan, dan cetak Daftar Hadir Lembur A4 berkop resmi.</p>
+          </div>
+        </div>
+        <span id="lemburSummaryBadge" class="px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-mono font-bold self-start sm:self-center">0 catatan • 0 jam</span>
+      </div>
+      <div class="p-4 sm:p-5 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-end text-xs">
+          <div>
+            <label for="lemburDari" class="block text-[11px] font-bold text-slate-500 mb-1">Dari Tanggal</label>
+            <input id="lemburDari" type="date" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs" />
+          </div>
+          <div>
+            <label for="lemburSampai" class="block text-[11px] font-bold text-slate-500 mb-1">Sampai Tanggal</label>
+            <input id="lemburSampai" type="date" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs" />
+          </div>
+          <div>
+            <label for="lemburJudul" class="block text-[11px] font-bold text-slate-500 mb-1">Judul / Dalam Rangka</label>
+            <input id="lemburJudul" type="text" placeholder="Penyusunan RKPD / Renja..." class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs" />
+          </div>
+          <div>
+            <label for="lemburNomorSurat" class="block text-[11px] font-bold text-slate-500 mb-1">Nomor SPT (Opsional)</label>
+            <input id="lemburNomorSurat" type="text" placeholder="090/.../SPT/BAPPERIDA/2026" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-xs" />
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="window.StitchLembur?.load()" class="flex-1 h-10 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer">Tarik Data</button>
+            <button type="button" onclick="window.StitchLembur?.printDaftarHadir()" class="h-10 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs inline-flex items-center gap-1 cursor-pointer" title="Cetak Daftar Hadir Lembur">
+              <span class="material-symbols-outlined text-[16px]">print</span>
+              <span>Cetak</span>
+            </button>
+            <button type="button" onclick="window.StitchLembur?.saveArchive()" class="h-10 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer" title="Arsipkan Rekap Lembur">Arsip</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-slate-200/80 dark:border-slate-800">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 dark:bg-slate-800/70 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200/70 dark:border-slate-800">
+                <th class="px-3 py-2.5 w-10 text-center">No</th>
+                <th class="px-3 py-2.5">Pegawai &amp; NIP</th>
+                <th class="px-3 py-2.5">Tanggal</th>
+                <th class="px-3 py-2.5">Mulai – Selesai</th>
+                <th class="px-3 py-2.5">Durasi</th>
+                <th class="px-3 py-2.5">Uraian Kegiatan Lembur</th>
+              </tr>
+            </thead>
+            <tbody id="lemburTableBody">
+              <tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">Memuat data lembur...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="pt-1">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Riwayat Arsip Lembur</div>
+          <div id="lemburArchiveList" class="grid grid-cols-1 md:grid-cols-2 gap-2"></div>
+        </div>
+      </div>
+    </section>
+
   </div>
 </main>
 </div>
@@ -516,4 +581,5 @@
   })();
 </script>
 
+<script src="js/stitch-lembur.js?v=20261129"></script>
 </body></html>

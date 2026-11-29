@@ -289,7 +289,7 @@
               </div>
 
               <!-- Single Smart Attendance Button (Masuk -> Pulang -> Selesai) -->
-              <div class="mt-5">
+              <div class="mt-5 flex flex-col gap-2.5">
                 <button id="btn-desktop-presensi" onclick="handleDesktopSinglePresensi()" type="button" class="group relative w-full h-16 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white transition-all flex items-center justify-between px-5 shadow-md active:scale-[0.99] cursor-pointer">
                   <div class="flex items-center gap-3.5">
                     <div id="desktopPresensiIconWrap" class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
@@ -301,6 +301,13 @@
                     </div>
                   </div>
                   <span id="desktopPresensiArrow" class="material-symbols-outlined text-[22px] group-hover:translate-x-1 transition-transform">arrow_forward</span>
+                </button>
+                <button id="btn-desktop-lembur" onclick="handleDesktopLembur()" type="button" class="w-full h-12 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-all flex items-center justify-between px-4 text-xs font-bold cursor-pointer">
+                  <span class="flex items-center gap-2.5">
+                    <span id="desktopLemburIcon" class="material-symbols-outlined text-[20px] text-indigo-600">more_time</span>
+                    <span id="desktopLemburTitle">Presensi Mulai Lembur</span>
+                  </span>
+                  <span id="desktopLemburSub" class="font-mono text-[11px] text-indigo-500">Di luar jam kerja</span>
                 </button>
               </div>
 
@@ -1037,8 +1044,35 @@
       // Today's Logs (Check if user has checked in/out today)
       const todayStr = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
       const todayLogs = state.userLogs.filter(l => l.Tanggal === todayStr);
-      const masukLog = todayLogs.find(l => String(l['Jenis Absen'] || '').includes('MASUK') || l['Jenis Absen'] === 'DI LUAR JAM MASUK');
-      const pulangLog = todayLogs.find(l => String(l['Jenis Absen'] || '').includes('PULANG'));
+      const masukLog = todayLogs.find(l => { const j = String(l['Jenis Absen'] || '').toUpperCase(); return !j.includes('LEMBUR') && (j.includes('MASUK') || j === 'DI LUAR JAM MASUK'); });
+      const pulangLog = todayLogs.find(l => { const j = String(l['Jenis Absen'] || '').toUpperCase(); return !j.includes('LEMBUR') && j.includes('PULANG'); });
+      const lemburMasukLog = todayLogs.find(l => { const j = String(l['Jenis Absen'] || '').toUpperCase(); return j === 'MASUK LEMBUR' || j === 'LEMBUR'; });
+      const lemburPulangLog = todayLogs.find(l => String(l['Jenis Absen'] || '').toUpperCase() === 'PULANG LEMBUR');
+      state.desktopLemburState = { masuk: lemburMasukLog || null, pulang: lemburPulangLog || null };
+      const lbBtn = document.getElementById('btn-desktop-lembur');
+      const lbIcon = document.getElementById('desktopLemburIcon');
+      const lbTitle = document.getElementById('desktopLemburTitle');
+      const lbSub = document.getElementById('desktopLemburSub');
+      if (lbBtn) {
+        lbBtn.disabled = false;
+        if (lbIcon) lbIcon.classList.remove('animate-spin');
+        if (lemburMasukLog && lemburPulangLog) {
+          lbBtn.className = 'w-full h-12 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 transition-all flex items-center justify-between px-4 text-xs font-bold cursor-default';
+          if (lbIcon) lbIcon.textContent = 'task_alt';
+          if (lbTitle) lbTitle.textContent = 'Presensi Lembur Selesai';
+          if (lbSub) lbSub.textContent = `${lemburMasukLog.Jam || ''} – ${lemburPulangLog.Jam || ''} WITA`;
+        } else if (lemburMasukLog) {
+          lbBtn.className = 'w-full h-12 rounded-xl bg-violet-600 hover:bg-violet-700 text-white border border-violet-500 transition-all flex items-center justify-between px-4 text-xs font-bold cursor-pointer';
+          if (lbIcon) { lbIcon.textContent = 'timer_off'; lbIcon.className = 'material-symbols-outlined text-[20px] text-white'; }
+          if (lbTitle) lbTitle.textContent = 'Presensi Selesai Lembur';
+          if (lbSub) { lbSub.className = 'font-mono text-[11px] text-violet-100'; lbSub.textContent = `Mulai ${lemburMasukLog.Jam || ''} WITA`; }
+        } else {
+          lbBtn.className = 'w-full h-12 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-all flex items-center justify-between px-4 text-xs font-bold cursor-pointer';
+          if (lbIcon) { lbIcon.textContent = 'more_time'; lbIcon.className = 'material-symbols-outlined text-[20px] text-indigo-600'; }
+          if (lbTitle) lbTitle.textContent = 'Presensi Mulai Lembur';
+          if (lbSub) { lbSub.className = 'font-mono text-[11px] text-indigo-500'; lbSub.textContent = 'Di luar jam kerja'; }
+        }
+      }
 
       const shiftMasuk = state.shift?.masuk || '07:30';
       const shiftPulang = state.shift?.pulang || '16:00';
@@ -1334,6 +1368,69 @@
         return;
       }
       doDesktopAttendance(next);
+    }
+
+    async function handleDesktopLembur() {
+      if (_desktopAbsenInFlight) return;
+      if (!state.currentUser) { Swal.fire('Peringatan', 'Data pegawai belum termuat.', 'warning'); return; }
+      if (!state.userLocation || state.userLocation.lat == null || state.userLocation.lng == null) {
+        Swal.fire('Lokasi GPS Belum Siap', 'Aktifkan izin lokasi browser lalu klik tombol sinkronisasi GPS terlebih dahulu.', 'warning');
+        return;
+      }
+      const ls = state.desktopLemburState || {};
+      if (ls.masuk && ls.pulang) {
+        Swal.fire('Lembur Selesai', `Presensi lembur hari ini sudah selesai (${ls.masuk.Jam} – ${ls.pulang.Jam} WITA).`, 'info');
+        return;
+      }
+      const jenis = ls.masuk ? 'PULANG LEMBUR' : 'MASUK LEMBUR';
+      const label = ls.masuk ? 'Selesai Lembur' : 'Mulai Lembur';
+      const pr = await Swal.fire({
+        title: `Presensi ${label}`,
+        input: 'textarea',
+        inputLabel: 'Uraian kegiatan lembur',
+        inputPlaceholder: 'Tuliskan pekerjaan lembur yang dikerjakan...',
+        inputValue: ls.masuk ? (ls.masuk.Ket || 'Selesai Kerja Lembur') : '',
+        showCancelButton: true,
+        confirmButtonText: `Kirim ${label}`,
+        cancelButtonText: 'Batal',
+        confirmButtonColor: '#4f46e5',
+        inputValidator: (v) => (!String(v || '').trim() ? 'Uraian kegiatan lembur wajib diisi.' : undefined),
+      });
+      if (!pr.isConfirmed) return;
+
+      _desktopAbsenInFlight = true;
+      const lbBtn = document.getElementById('btn-desktop-lembur');
+      const lbIcon = document.getElementById('desktopLemburIcon');
+      const lbTitle = document.getElementById('desktopLemburTitle');
+      if (lbBtn) lbBtn.disabled = true;
+      if (lbIcon) { lbIcon.textContent = 'progress_activity'; lbIcon.classList.add('animate-spin'); }
+      if (lbTitle) lbTitle.textContent = `Mengirim ${label}...`;
+
+      try {
+        const res = await fetch('/api/stitch/absen', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nip: state.currentUser.nip,
+            jenis,
+            lokasi: state.officeLocation?.nama || 'Kantor BAPPERIDA',
+            koordinat: `${state.userLocation.lat},${state.userLocation.lng}`,
+            akurasi: state.userLocation.accuracy ? Math.round(state.userLocation.accuracy) : null,
+            ket: String(pr.value || 'Kerja Lembur').trim(),
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.ok) throw new Error(json.message || `HTTP ${res.status}`);
+        Swal.fire({ icon: 'success', title: `${label} Tercatat`, text: `Tercatat pukul ${json.record?.Jam ? json.record.Jam + ' WITA' : (json.witaTime || '-')}.`, timer: 2200, showConfirmButton: false });
+        if (typeof loadDesktopUserData === 'function') await loadDesktopUserData(state.currentUser.nip);
+      } catch (err) {
+        Swal.fire('Gagal', err?.message || 'Tidak dapat mengirim presensi lembur.', 'error');
+      } finally {
+        _desktopAbsenInFlight = false;
+        if (typeof loadDesktopUserData === 'function' && state.currentUser?.nip) {
+          loadDesktopUserData(state.currentUser.nip);
+        }
+      }
     }
 
     async function doDesktopAttendance(jenis) {

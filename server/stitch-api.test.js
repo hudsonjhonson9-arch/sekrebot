@@ -426,3 +426,39 @@ test('POST /absen menolak PULANG LUAR tanpa penugasan dan menolak GPS teleport',
   assert.equal(rTp.status, 403);
   assert.equal(rTp.body.kode_tolak, 'GPS_TELEPORT');
 });
+
+test('POST /absen mendukung MASUK LEMBUR dan PULANG LEMBUR terpisah dari presensi reguler', async () => {
+  const existing = [{ 'Jenis Absen': 'MASUK' }, { 'Jenis Absen': 'PULANG' }];
+  const q = async (sql, params) => {
+    const s = String(sql);
+    if (/FROM user_list/i.test(s)) return { rows: [{ id: USER.id, username: 'Budi', NIP: USER.nip, instansi_id: 'bapperida' }] };
+    if (/FROM ket_temp/i.test(s)) return { rows: [] };
+    if (/SELECT "Jenis Absen" FROM "Log_Absen"/i.test(s)) return { rows: existing };
+    if (/FROM lokasiabsen/i.test(s)) return { rows: [{ nama: 'Kantor', latitude: -9.63, longitude: 119.41, radius: 500 }] };
+    if (/INSERT INTO "Log_Absen"/i.test(s)) {
+      existing.push({ 'Jenis Absen': params[5] });
+      return { rows: [{ ID_Log: 1, 'Jenis Absen': params[5], Jam: params[4], Ket: params[7] }] };
+    }
+    return { rows: [] };
+  };
+
+  // Pulang lembur sebelum mulai lembur -> ditolak 409
+  const rEarly = await call(app(USER, q), 'POST', '/api/stitch/absen', {
+    nip: USER.nip, jenis: 'PULANG LEMBUR', koordinat: '-9.63,119.41', akurasi: 10, ket: 'Lembur RKPD',
+  });
+  assert.equal(rEarly.status, 409);
+
+  // Mulai lembur meski sudah MASUK & PULANG reguler -> berhasil 200
+  const rStart = await call(app(USER, q), 'POST', '/api/stitch/absen', {
+    nip: USER.nip, jenis: 'MASUK LEMBUR', koordinat: '-9.63,119.41', akurasi: 10, ket: 'Lembur RKPD',
+  });
+  assert.equal(rStart.status, 200);
+  assert.equal(rStart.body.record['Jenis Absen'], 'MASUK LEMBUR');
+
+  // Selesai lembur -> berhasil 200
+  const rEnd = await call(app(USER, q), 'POST', '/api/stitch/absen', {
+    nip: USER.nip, jenis: 'PULANG LEMBUR', koordinat: '-9.63,119.41', akurasi: 10, ket: 'Selesai RKPD',
+  });
+  assert.equal(rEnd.status, 200);
+  assert.equal(rEnd.body.record['Jenis Absen'], 'PULANG LEMBUR');
+});

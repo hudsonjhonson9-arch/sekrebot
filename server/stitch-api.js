@@ -290,7 +290,7 @@ export function createStitchApiRouter(deps = {}) {
 
       const instansiId = u.instansi_id || 'bapperida';
 
-      if (!['MASUK', 'PULANG', 'PULANG LUAR'].includes(jenis)) return res.status(400).json({ ok: false, message: 'Jenis presensi tidak valid.' });
+      if (!['MASUK', 'PULANG', 'PULANG LUAR', 'LEMBUR', 'MASUK LEMBUR', 'PULANG LEMBUR'].includes(jenis)) return res.status(400).json({ ok: false, message: 'Jenis presensi tidak valid.' });
 
       const rawReqId = String(b.request_id || '').trim();
       const clientRequestId = /^[a-zA-Z0-9._:-]{8,120}$/.test(rawReqId) ? rawReqId : '';
@@ -322,15 +322,25 @@ export function createStitchApiRouter(deps = {}) {
         return res.status(409).json({ ok: false, message: `Tidak dapat presensi karena status hari ini adalah ${String(ketToday.jenis).toUpperCase()}.` });
       }
 
-      // Urutan & duplikasi: 1x masuk, pulang hanya setelah masuk, 1x pulang
+      // Urutan & duplikasi: 1x masuk, pulang hanya setelah masuk, 1x pulang;
+      // lembur (MASUK LEMBUR / PULANG LEMBUR) terpisah agar tidak bentrok dengan presensi reguler.
       const todays = (await query('SELECT "Jenis Absen" FROM "Log_Absen" WHERE "NIP" = $1 AND "Tanggal" = $2', [u.NIP, tanggal])).rows.map(r => String(r['Jenis Absen']).toUpperCase());
-      const hasMasuk = todays.some(j => j.includes('MASUK') || j === 'TERLAMBAT');
-      const hasPulang = todays.some(j => j.includes('PULANG'));
-      if (jenis === 'MASUK' && hasMasuk) return res.status(409).json({ ok: false, message: 'Anda sudah presensi masuk hari ini.' });
-      if (jenis.startsWith('PULANG') && !hasMasuk) return res.status(409).json({ ok: false, message: 'Presensi masuk belum tercatat.' });
-      if (jenis.startsWith('PULANG') && hasPulang) return res.status(409).json({ ok: false, message: 'Anda sudah presensi pulang hari ini.' });
-      if (jenis === 'PULANG LUAR' && !ket) return res.status(400).json({ ok: false, message: 'Tuliskan lokasi/kegiatan lapangan sebelum presensi pulang dari lapangan.' });
-      if (jenis === 'PULANG LUAR' && process.env.ABSEN_PULANG_LUAR_WAJIB_PENUGASAN !== 'false') {
+      const hasMasuk = todays.some(j => !j.includes('LEMBUR') && (j.includes('MASUK') || j === 'TERLAMBAT'));
+      const hasPulang = todays.some(j => !j.includes('LEMBUR') && j.includes('PULANG'));
+      const hasLemburMasuk = todays.some(j => j === 'MASUK LEMBUR' || j === 'LEMBUR');
+      const hasLemburPulang = todays.some(j => j === 'PULANG LEMBUR');
+      let reqJenis = jenis;
+      if (reqJenis === 'LEMBUR') {
+        reqJenis = hasLemburMasuk ? 'PULANG LEMBUR' : 'MASUK LEMBUR';
+      }
+      if (reqJenis === 'MASUK LEMBUR' && hasLemburMasuk) return res.status(409).json({ ok: false, message: 'Presensi mulai lembur hari ini sudah tercatat.' });
+      if (reqJenis === 'PULANG LEMBUR' && !hasLemburMasuk) return res.status(409).json({ ok: false, message: 'Presensi mulai lembur belum tercatat.' });
+      if (reqJenis === 'PULANG LEMBUR' && hasLemburPulang) return res.status(409).json({ ok: false, message: 'Presensi selesai lembur hari ini sudah tercatat.' });
+      if (reqJenis === 'MASUK' && hasMasuk) return res.status(409).json({ ok: false, message: 'Anda sudah presensi masuk hari ini.' });
+      if ((reqJenis === 'PULANG' || reqJenis === 'PULANG LUAR') && !hasMasuk) return res.status(409).json({ ok: false, message: 'Presensi masuk belum tercatat.' });
+      if ((reqJenis === 'PULANG' || reqJenis === 'PULANG LUAR') && hasPulang) return res.status(409).json({ ok: false, message: 'Anda sudah presensi pulang hari ini.' });
+      if (reqJenis === 'PULANG LUAR' && !ket) return res.status(400).json({ ok: false, message: 'Tuliskan lokasi/kegiatan lapangan sebelum presensi pulang dari lapangan.' });
+      if (reqJenis === 'PULANG LUAR' && process.env.ABSEN_PULANG_LUAR_WAJIB_PENUGASAN !== 'false') {
         const pgRes = await query(
           `SELECT 1 FROM penugasan WHERE nip = $1 AND tanggal = $2 AND (instansi_id = $3 OR instansi_id IS NULL OR instansi_id = '') LIMIT 1`,
           [u.NIP, tanggal, instansiId]
@@ -388,14 +398,14 @@ export function createStitchApiRouter(deps = {}) {
           if (hit.nama) matchedLoc = hit.nama;
         }
       }
-      const requestId = clientRequestId || `absen_${nip}_${tanggal}_${jenis.toLowerCase()}_${Date.now()}`;
+      const requestId = clientRequestId || `absen_${nip}_${tanggal}_${reqJenis.toLowerCase().replace(/\s+/g, '_')}_${Date.now()}`;
       const finalKet = isOfflineSync && !ket.includes('[Offline Sync]')
         ? (ket ? `${ket} [Offline Sync]` : '[Offline Sync]')
-        : ket;
+        : (ket || (reqJenis.includes('LEMBUR') ? 'Kerja Lembur' : ''));
 
       // Klasifikasi otomatis DI LUAR JAM MASUK / DI LUAR JAM PULANG mengikuti batas jam kerja instansi
-      let finalJenis = jenis;
-      if (jenis === 'MASUK' || jenis === 'PULANG') {
+      let finalJenis = reqJenis;
+      if (reqJenis === 'MASUK' || reqJenis === 'PULANG') {
         try {
           const jamMin = (() => {
             const parts = String(jam || '').split(':');

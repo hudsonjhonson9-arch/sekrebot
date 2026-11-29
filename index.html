@@ -211,11 +211,15 @@
             </button>
           </section>
 
-          <!-- Tombol Ajukan Keterangan (Fitur Keterangan seperti di absen) -->
-          <div class="pt-0.5">
-            <button id="btnAjukanKeterangan" onclick="openIzinModal()" type="button" class="tap-effect w-full py-3 px-4 rounded-2xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold text-xs shadow-xs border border-slate-200/90 dark:border-slate-700/80 flex items-center justify-center gap-2 transition-all cursor-pointer">
-              <span class="material-symbols-outlined text-[20px] text-amber-500">edit_note</span>
-              <span class="tracking-wide">Ajukan Keterangan (Izin / Sakit / Dinas Luar)</span>
+          <!-- Tombol Presensi Lembur & Ajukan Keterangan -->
+          <div class="pt-0.5 grid grid-cols-2 gap-2.5">
+            <button id="btnLemburPresensi" onclick="startLemburFlow()" type="button" class="tap-effect w-full py-3 px-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-200 font-bold text-xs shadow-xs border border-indigo-200/90 dark:border-indigo-800/80 flex items-center justify-center gap-1.5 transition-all cursor-pointer">
+              <span id="btnLemburIcon" class="material-symbols-outlined text-[19px] text-indigo-600 dark:text-indigo-400">more_time</span>
+              <span id="btnLemburTitle" class="tracking-wide truncate">Mulai Lembur</span>
+            </button>
+            <button id="btnAjukanKeterangan" onclick="openIzinModal()" type="button" class="tap-effect w-full py-3 px-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold text-xs shadow-xs border border-slate-200/90 dark:border-slate-700/80 flex items-center justify-center gap-1.5 transition-all cursor-pointer">
+              <span class="material-symbols-outlined text-[19px] text-amber-500">edit_note</span>
+              <span class="tracking-wide truncate">Izin / Sakit / DL</span>
             </button>
           </div>
 
@@ -4363,7 +4367,7 @@
   <script src="js/stitch-pickers.js"></script>
   <script src="js/stitch-desktop-shell.js?v=20261123c"></script>
   <script src="js/stitch-app.js?v=20261124"></script>
-  <script src="js/stitch-presensi.js?v=20261123c"></script>
+  <script src="js/stitch-presensi.js?v=20261129"></script>
   <script src="js/stitch-rekap.js?v=20261124"></script>
   <script src="js/stitch-layanan.js?v=20261127"></script>
   <script src="js/stitch-aset-arsip.js"></script>
