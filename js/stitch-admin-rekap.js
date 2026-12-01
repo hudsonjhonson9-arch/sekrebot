@@ -1839,7 +1839,7 @@
       w.StitchPicker.enhanceSelect('adminLogPegawaiSelect', { placeholder: 'Pilih pegawai...', searchable: true });
       w.StitchPicker.enhanceSelect('adminLogJenisSelect', { placeholder: 'Pilih jenis absen...', searchable: false });
       w.StitchPicker.enhanceDate('adminLogTanggal', { placeholder: 'Pilih tanggal' });
-      w.StitchPicker.enhanceTime('adminLogJam', { minHour: 6, maxHour: 22, stepMin: 5 });
+      w.StitchPicker.enhanceTime('adminLogJam', { minHour: 0, maxHour: 23, stepMin: 1 });
     }
     ['input', 'change'].forEach((evt) => {
       d.getElementById('adminLogJam')?.addEventListener(evt, _autoJenisLog);

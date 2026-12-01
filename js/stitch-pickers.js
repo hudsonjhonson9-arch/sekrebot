@@ -881,55 +881,156 @@
     header.appendChild(title);
     panel.appendChild(header);
 
-    const listEl = document.createElement('div');
-    listEl.setAttribute('role', 'listbox');
-    listEl.className = 'stitch-picker-scroll max-h-64 overflow-y-auto p-1.5 space-y-1';
-
     const currentVal = (inp.value || '').trim().slice(0, 5);
-    const slots = buildTimeSlots(meta.opts.minHour, meta.opts.maxHour, meta.opts.stepMin, currentVal);
+    const isDetailed = Number(meta.opts.stepMin) === 1;
     let selectedEl = null;
 
-    slots.forEach((slot) => {
-      const isSelected = slot === currentVal;
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = [
-        'w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-mono font-bold tabular-nums',
-        'flex items-center justify-between transition-colors cursor-pointer',
-        isSelected
-          ? 'bg-blue-600 text-white shadow-sm'
-          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-      ].join(' ');
+    if (isDetailed) {
+      // Mode detail per menit: ketik langsung HH:MM + 2 kolom Jam (00..23) & Menit (00..59)
+      const parts = currentVal.match(/^(\d{2}):(\d{2})$/);
+      let selH = parts ? parts[1] : '07';
+      let selM = parts ? parts[2] : '15';
 
-      const timeText = document.createElement('span');
-      timeText.textContent = slot;
-      item.appendChild(timeText);
-
-      if (isSelected) {
-        item.appendChild(createIcon('check', 'text-[18px] text-white shrink-0'));
-        selectedEl = item;
-      }
-
-      item.addEventListener('click', () => {
-        const changed = (inp.value || '').trim().slice(0, 5) !== slot;
-        inp.value = slot;
+      const applyVal = (hh, mm, shouldClose) => {
+        selH = String(hh).padStart(2, '0');
+        selM = String(mm).padStart(2, '0');
+        const nextVal = `${selH}:${selM}`;
+        const changed = (inp.value || '').trim().slice(0, 5) !== nextVal;
+        inp.value = nextVal;
         updateTimeLabel(inp);
-        closeAll();
+        if (directInp && directInp.value !== nextVal) directInp.value = nextVal;
         if (changed) dispatchChange(inp);
+        if (shouldClose) closeAll();
+      };
+
+      const doneBtn = document.createElement('button');
+      doneBtn.type = 'button';
+      doneBtn.textContent = 'Selesai';
+      doneBtn.className = 'text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer';
+      doneBtn.addEventListener('click', () => closeAll());
+      header.appendChild(doneBtn);
+
+      const directWrap = document.createElement('div');
+      directWrap.className = 'px-3 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/90';
+      const directInp = document.createElement('input');
+      directInp.type = 'text';
+      directInp.inputMode = 'numeric';
+      directInp.maxLength = 5;
+      directInp.placeholder = 'Ketik HH:MM (mis. 07:16)';
+      directInp.value = `${selH}:${selM}`;
+      directInp.className = 'w-full h-9 px-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono font-bold text-center text-slate-900 dark:text-white outline-none focus:border-blue-500';
+      directInp.addEventListener('input', () => {
+        const m = directInp.value.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+        if (m) applyVal(m[1], m[2], false);
       });
+      directInp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const m = directInp.value.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+          if (m) applyVal(m[1], m[2], true);
+          else closeAll();
+        }
+      });
+      directWrap.appendChild(directInp);
+      panel.appendChild(directWrap);
 
-      listEl.appendChild(item);
-    });
+      const cols = document.createElement('div');
+      cols.className = 'grid grid-cols-2 divide-x divide-slate-100 dark:divide-slate-800';
 
-    panel.appendChild(listEl);
-    document.body.appendChild(panel);
-    positionPortal(panel, meta.trigger, 190, 320);
-    setTriggerActive(meta.trigger, true);
+      const buildCol = (labelTxt, start, end, activeVal, onPick) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'flex flex-col';
+        const lbl = document.createElement('div');
+        lbl.className = 'py-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50/50 dark:bg-slate-800/40';
+        lbl.textContent = labelTxt;
+        wrap.appendChild(lbl);
+        const sc = document.createElement('div');
+        sc.className = 'stitch-picker-scroll max-h-52 overflow-y-auto p-1 space-y-0.5';
+        let activeBtn = null;
+        for (let v = start; v <= end; v++) {
+          const sv = String(v).padStart(2, '0');
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.dataset.val = sv;
+          const isAct = sv === activeVal;
+          b.className = 'w-full h-9 rounded-lg text-xs font-mono font-bold tabular-nums cursor-pointer transition-colors ' +
+            (isAct ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800');
+          b.textContent = sv;
+          if (isAct) activeBtn = b;
+          b.addEventListener('click', () => {
+            sc.querySelectorAll('button').forEach((x) => {
+              x.className = 'w-full h-9 rounded-lg text-xs font-mono font-bold tabular-nums cursor-pointer transition-colors text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800';
+            });
+            b.className = 'w-full h-9 rounded-lg text-xs font-mono font-bold tabular-nums cursor-pointer transition-colors bg-blue-600 text-white shadow-xs';
+            onPick(sv);
+          });
+          sc.appendChild(b);
+        }
+        wrap.appendChild(sc);
+        return { wrap, activeBtn };
+      };
 
-    if (selectedEl) {
+      const hCol = buildCol('Jam', meta.opts.minHour ?? 0, meta.opts.maxHour ?? 23, selH, (hh) => applyVal(hh, selM, false));
+      const mCol = buildCol('Menit', 0, 59, selM, (mm) => applyVal(selH, mm, false));
+      cols.appendChild(hCol.wrap);
+      cols.appendChild(mCol.wrap);
+      panel.appendChild(cols);
+      document.body.appendChild(panel);
+      positionPortal(panel, meta.trigger, 224, 340);
+      setTriggerActive(meta.trigger, true);
       requestAnimationFrame(() => {
-        selectedEl.scrollIntoView({ block: 'center' });
+        if (hCol.activeBtn) hCol.activeBtn.scrollIntoView({ block: 'center' });
+        if (mCol.activeBtn) mCol.activeBtn.scrollIntoView({ block: 'center' });
       });
+    } else {
+      const listEl = document.createElement('div');
+      listEl.setAttribute('role', 'listbox');
+      listEl.className = 'stitch-picker-scroll max-h-64 overflow-y-auto p-1.5 space-y-1';
+
+      const slots = buildTimeSlots(meta.opts.minHour, meta.opts.maxHour, meta.opts.stepMin, currentVal);
+
+      slots.forEach((slot) => {
+        const isSelected = slot === currentVal;
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = [
+          'w-full min-h-[44px] px-3 py-2 rounded-xl text-xs font-mono font-bold tabular-nums',
+          'flex items-center justify-between transition-colors cursor-pointer',
+          isSelected
+            ? 'bg-blue-600 text-white shadow-sm'
+            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+        ].join(' ');
+
+        const timeText = document.createElement('span');
+        timeText.textContent = slot;
+        item.appendChild(timeText);
+
+        if (isSelected) {
+          item.appendChild(createIcon('check', 'text-[18px] text-white shrink-0'));
+          selectedEl = item;
+        }
+
+        item.addEventListener('click', () => {
+          const changed = (inp.value || '').trim().slice(0, 5) !== slot;
+          inp.value = slot;
+          updateTimeLabel(inp);
+          closeAll();
+          if (changed) dispatchChange(inp);
+        });
+
+        listEl.appendChild(item);
+      });
+
+      panel.appendChild(listEl);
+      document.body.appendChild(panel);
+      positionPortal(panel, meta.trigger, 190, 320);
+      setTriggerActive(meta.trigger, true);
+
+      if (selectedEl) {
+        requestAnimationFrame(() => {
+          selectedEl.scrollIntoView({ block: 'center' });
+        });
+      }
     }
 
     const onScroll = (e) => {
