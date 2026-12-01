@@ -913,7 +913,11 @@ export function createStitchApiRouter(deps = {}) {
         [tahun]
       );
       const nextSeq = Number(seqRes?.rows?.[0]?.max_seq || 0) + 1;
+      const ROMAN_BLN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+      const blnMatch = String(tglBerangkat || '').match(/^\d{4}-(\d{2})/);
+      const blnIdx = blnMatch ? parseInt(blnMatch[1], 10) : (new Date(Date.now() + 8 * 3600000).getUTCMonth() + 1);
       const regNum = `${String(nextSeq).padStart(4, '0')}/SPPD-${jenisKode}/${tahun}`;
+      const sptNum = `BAPPERIDA/011.07/53.12/SPT-${String(nextSeq).padStart(3, '0')}/${ROMAN_BLN[blnIdx] || 'I'}/${tahun}`;
 
       const insertRes = await query(`
         INSERT INTO agenda_sppd (
@@ -922,16 +926,16 @@ export function createStitchApiRouter(deps = {}) {
           maksud_perjalanan, tempat_berangkat, tempat_tujuan, provinsi_tujuan, alat_angkutan,
           tanggal_berangkat, tanggal_kembali, lama_hari, status, created_by, created_at, updated_at
         ) VALUES (
-          $1, $2, $3, $3, $3, CURRENT_DATE,
+          $1, $2, $3, $18, $3, CURRENT_DATE,
           $4, $5, $6, $7, $8,
           $9, $10, $11, $12, $13,
           $14, $15, $16, 'Pengajuan', $17, NOW(), NOW()
-        ) RETURNING id, nomor_sppd, pelaksana_nama, maksud_perjalanan, tempat_tujuan, status
+        ) RETURNING id, nomor_sppd, nomor_spt, pelaksana_nama, maksud_perjalanan, tempat_tujuan, status
       `, [
         jenisSppd, tahun, regNum,
         pejabatPerintah, u.NIP, u.username, u.pangkat || '-', u.Jabatan || 'Staf',
         maksud, tempatBerangkat, tujuan, provinsiTujuan, alatAngkutan,
-        tglBerangkat, tglKembali, lamaHari, createdBy
+        tglBerangkat, tglKembali, lamaHari, createdBy, sptNum
       ]);
 
       return res.json({ ok: true, message: 'SPPD berhasil dibuat dan disimpan di database.', data: insertRes.rows[0] });

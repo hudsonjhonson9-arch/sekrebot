@@ -2463,10 +2463,13 @@
     const modal = btnEl?.closest('#modalArsipAgendaSppd, #drawerMobileAgendaSppd');
     if (!modal) return;
     const jenis = modal.querySelector('[data-sppd-field="jenis"]')?.value || 'DALAM_DAERAH';
-    const tgl = modal.querySelector('[data-sppd-field="berangkat"]')?.value || new Date().toISOString().slice(0, 10);
+    const tgl = modal.querySelector('[data-sppd-field="tanggal_spt"]')?.value
+      || modal.querySelector('[data-sppd-field="berangkat"]')?.value
+      || new Date().toISOString().slice(0, 10);
     const tahun = tgl.slice(0, 4);
+    const bulan = tgl.slice(5, 7);
     try {
-      const r = await fetch(`/api/arsip/p/api/agenda/sppd/preview-nomor?tahun=${encodeURIComponent(tahun)}&jenis=${encodeURIComponent(jenis)}`);
+      const r = await fetch(`/api/arsip/p/api/agenda/sppd/preview-nomor?tahun=${encodeURIComponent(tahun)}&bulan=${encodeURIComponent(bulan)}&jenis=${encodeURIComponent(jenis)}`);
       const j = await r.json().catch(() => ({}));
       const sptInp = modal.querySelector('[data-sppd-field="nomor_spt"]');
       const sppdInp = modal.querySelector('[data-sppd-field="nomor_sppd"]');

@@ -972,15 +972,29 @@ export async function handleArsipDbRequest(req, res, target, doQuery) {
     }
   }
 
+  const ROMAN_BLN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  const getBulanRom = (tglOrNum) => {
+    const s = String(tglOrNum || '').trim();
+    let idx = 0;
+    const mDate = s.match(/^\d{4}-(\d{2})/);
+    if (mDate) idx = parseInt(mDate[1], 10);
+    else if (/^\d{1,2}$/.test(s)) idx = parseInt(s, 10);
+    if (!idx || idx < 1 || idx > 12) idx = new Date(Date.now() + 8 * 3600000).getUTCMonth() + 1;
+    return ROMAN_BLN[idx];
+  };
+
   if (pathname === '/api/agenda/surat-masuk' && method === 'POST') {
     try {
       const b = req.body || {};
-      const tahun = parseInt(b.tahun, 10) || new Date().getFullYear();
+      const tglRef = b.tanggal_terima || b.tanggal_surat || new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+      const tahun = parseInt(b.tahun, 10) || parseInt(String(tglRef).slice(0, 4), 10) || new Date().getFullYear();
+      const bulanRom = getBulanRom(b.bulan || tglRef);
       const actor = req.user?.nip || req.user?.name || 'Admin';
       const item = await withSerialLock(`agenda-sm:${tahun}`, async () => {
         const cnt = await doQuery(`SELECT COUNT(*)::int AS c FROM agenda_surat_masuk WHERE tahun = $1`, [tahun]);
         const urut = (cnt.rows[0]?.c || 0) + 1;
-        const nomorAgenda = b.nomor_agenda || `SM-${String(urut).padStart(3, '0')}/${tahun}`;
+        const pad = String(urut).padStart(3, '0');
+        const nomorAgenda = b.nomor_agenda || `BAPPERIDA/011.07/53.12/${pad}/${bulanRom}/${tahun}`;
         const { rows } = await doQuery(
           `INSERT INTO agenda_surat_masuk
            (tahun, nomor_agenda, tanggal_terima, nomor_surat_asli, tanggal_surat, asal_surat, perihal, sifat, kode_klasifikasi, file_url, created_by)
@@ -1193,13 +1207,12 @@ export async function handleArsipDbRequest(req, res, target, doQuery) {
   if (pathname === '/api/agenda/surat-keluar/preview-nomor' && method === 'GET') {
     try {
       const tahun = parseInt(query.tahun, 10) || new Date().getFullYear();
-      const kode = String(query.kode || '050').trim();
-      const bulanIdx = Math.max(1, Math.min(12, parseInt(query.bulan, 10) || (new Date().getMonth() + 1)));
-      const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+      const bulanRom = getBulanRom(query.bulan);
       const { rows } = await doQuery(`SELECT COALESCE(MAX(nomor_urut), 0)::int AS max_urut FROM agenda_surat_keluar WHERE tahun = $1`, [tahun]);
       const nextUrut = (rows[0]?.max_urut || 0) + 1;
-      const nomor = `${kode}/${String(nextUrut).padStart(3, '0')}/BAPPERIDA/${ROMAN[bulanIdx]}/${tahun}`;
-      res.json({ ok: true, nomor_urut: nextUrut, nomor_surat: nomor });
+      const pad = String(nextUrut).padStart(3, '0');
+      const nomor = `BAPPERIDA/011.07/53.12/${pad}/${bulanRom}/${tahun}`;
+      res.json({ ok: true, nomor_urut: nextUrut, nomor_agenda: nomor, nomor_surat: nomor });
       return true;
     } catch {
       res.status(500).json({ ok: false, message: 'Gagal membuat preview nomor surat' });
@@ -1210,21 +1223,26 @@ export async function handleArsipDbRequest(req, res, target, doQuery) {
   if (pathname === '/api/agenda/surat-keluar' && method === 'POST') {
     try {
       const b = req.body || {};
-      const tahun = parseInt(b.tahun, 10) || new Date().getFullYear();
+      const tglSurat = b.tanggal_surat || new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+      const tahun = parseInt(b.tahun, 10) || parseInt(String(tglSurat).slice(0, 4), 10) || new Date().getFullYear();
+      const bulanRom = getBulanRom(b.bulan || tglSurat);
       const actor = req.user?.nip || req.user?.name || 'Admin';
       const item = await withSerialLock(`agenda-sk:${tahun}`, async () => {
         const maxRes = await doQuery(`SELECT COALESCE(MAX(nomor_urut), 0)::int AS max_urut FROM agenda_surat_keluar WHERE tahun = $1`, [tahun]);
         const urut = (maxRes.rows[0]?.max_urut || 0) + 1;
-        const kode = b.kode_klasifikasi || '050';
-        const nomorSurat = b.nomor_surat || `${kode}/${String(urut).padStart(3, '0')}/BAPPERIDA/${tahun}`;
+        const pad = String(urut).padStart(3, '0');
+        const kode = b.kode_klasifikasi || '011.07';
+        const defaultNomor = `BAPPERIDA/011.07/53.12/${pad}/${bulanRom}/${tahun}`;
+        const nomorAgenda = b.nomor_agenda || defaultNomor;
+        const nomorSurat = b.nomor_surat || defaultNomor;
         const { rows } = await doQuery(
           `INSERT INTO agenda_surat_keluar
            (tahun, nomor_agenda, nomor_surat, kode_klasifikasi, nomor_urut, tanggal_surat, tujuan_surat, perihal, sifat, bidang_pengonsep, penandatangan, file_final_url, status, created_by)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
            RETURNING *`,
           [
-            tahun, `SK-${String(urut).padStart(3, '0')}/${tahun}`, nomorSurat, kode, urut,
-            b.tanggal_surat || new Date().toISOString().slice(0, 10),
+            tahun, nomorAgenda, nomorSurat, kode, urut,
+            tglSurat,
             b.tujuan_surat || '', b.perihal || '', b.sifat || 'Biasa',
             b.bidang_pengonsep || 'Sekretariat', b.penandatangan || 'Kepala BAPPERIDA',
             b.file_final_url || b.file_url || null, b.status || 'Terbit', actor,
@@ -1310,12 +1328,13 @@ export async function handleArsipDbRequest(req, res, target, doQuery) {
       const { rows } = await doQuery(`SELECT COUNT(*)::int AS c FROM agenda_sppd WHERE tahun = $1 AND jenis_sppd = $2`, [tahun, jenis]);
       const urut = (rows[0]?.c || 0) + 1;
       const pad = String(urut).padStart(3, '0');
-      const kode = jenis === 'LUAR_DAERAH' ? '094' : '090';
+      const bulanRom = getBulanRom(query.bulan);
+      const jenisKode = jenis === 'LUAR_DAERAH' ? 'LD' : 'DL';
       res.json({
         ok: true,
         nomor_register: pad,
-        nomor_spt: `${kode}/${pad}/SPT/BAPPERIDA/${tahun}`,
-        nomor_sppd: `${kode}/${pad}/SPPD/BAPPERIDA/${tahun}`,
+        nomor_spt: `BAPPERIDA/011.07/53.12/SPT-${pad}/${bulanRom}/${tahun}`,
+        nomor_sppd: `${pad}/SPPD-${jenisKode}/${tahun}`,
       });
       return true;
     } catch {
@@ -1341,7 +1360,9 @@ export async function handleArsipDbRequest(req, res, target, doQuery) {
         const cnt = await doQuery(`SELECT COUNT(*)::int AS c FROM agenda_sppd WHERE tahun = $1 AND jenis_sppd = $2`, [tahun, jenis]);
         const urut = (cnt.rows[0]?.c || 0) + 1;
         const pad = String(urut).padStart(3, '0');
-        const kode = jenis === 'LUAR_DAERAH' ? '094' : '090';
+        const tglSpt = b.tanggal_spt || b.tanggal_berangkat || new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+        const bulanRom = getBulanRom(b.bulan || tglSpt);
+        const jenisKode = jenis === 'LUAR_DAERAH' ? 'LD' : 'DL';
         const { rows } = await doQuery(
           `INSERT INTO agenda_sppd
            (jenis_sppd, tahun, nomor_register, nomor_spt, nomor_sppd, tanggal_spt, pejabat_perintah,
@@ -1352,9 +1373,9 @@ export async function handleArsipDbRequest(req, res, target, doQuery) {
            RETURNING *`,
           [
             jenis, tahun, pad,
-            b.nomor_spt || `${kode}/${pad}/SPT/BAPPERIDA/${tahun}`,
-            b.nomor_sppd || `${kode}/${pad}/SPPD/BAPPERIDA/${tahun}`,
-            b.tanggal_spt || b.tanggal_berangkat || new Date().toISOString().slice(0, 10),
+            b.nomor_spt || `BAPPERIDA/011.07/53.12/SPT-${pad}/${bulanRom}/${tahun}`,
+            b.nomor_sppd || `${pad}/SPPD-${jenisKode}/${tahun}`,
+            tglSpt,
             b.pejabat_perintah || 'Kepala BAPPERIDA',
             b.pelaksana_nip || '', b.pelaksana_nama || '', b.pelaksana_pangkat || '', b.pelaksana_jabatan || '',
             JSON.stringify(Array.isArray(b.pengikut) ? b.pengikut : []),
