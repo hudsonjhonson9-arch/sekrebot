@@ -79,17 +79,55 @@ export function createSimapoNativeExtraRouter({ query, withTransaction }) {
   // Opname: menerima {items:[{unitasetid/kode,id,kondisi,...}]}; update unit secara atomik.
   r.post('/opname-save',async(req,res)=>{const items=Array.isArray(req.body?.items)?req.body.items:[];if(!items.length)return res.status(400).json({ok:false,message:'items kosong.'});try{const out=await withTransaction(async c=>{let n=0;for(const x of items){const uid=id(x.unitasetid||x.id);if(!uid)continue;const vals=[x.kondisi,x.statuspinjam,x.pegawai_id,x.ruangan_id,x.no_polisi,x.no_rangka,x.no_mesin,x.roda,x.merk_type,x.model_jenis,x.warna,x.tahun_pembuatan,uid,instOf(req,req.body?.instansi_id)];const q=`UPDATE "SIMAPO".unit_aset SET kondisi=COALESCE(NULLIF($1,''),kondisi),statuspinjam=COALESCE($2::boolean,statuspinjam),pegawai_id=COALESCE(NULLIF($3,''),pegawai_id),ruangan_id=COALESCE(NULLIF($4,'')::uuid,ruangan_id),no_polisi=COALESCE(NULLIF($5,''),no_polisi),no_rangka=COALESCE(NULLIF($6,''),no_rangka),no_mesin=COALESCE(NULLIF($7,''),no_mesin),roda=COALESCE(NULLIF($8,''),roda),merk_type=COALESCE(NULLIF($9,''),merk_type),model_jenis=COALESCE(NULLIF($10,''),model_jenis),warna=COALESCE(NULLIF($11,''),warna),tahun_pembuatan=COALESCE(NULLIF($12,''),tahun_pembuatan),updatedat=NOW() WHERE id=$13 AND EXISTS(SELECT 1 FROM "SIMAPO".barang bx WHERE bx.id="SIMAPO".unit_aset.barangid AND bx.instansi_id=$14)`;const z=await c.query(q,vals);n+=z.rowCount;}return n;});return res.json({ok:true,updated:out});}catch{return res.status(500).json({ok:false,message:'Gagal menyimpan stock opname.'});}});
 
-  // Standar harga
-  r.get('/standar-harga-list',async(req,res)=>{try{const {rows}=await query(`SELECT COALESCE(json_agg(row_to_json(t)),'[]'::json) data FROM(SELECT id,nama_barang nama,satuan,harga_satuan harga,sheet_name FROM "SIMAPO".standar_harga ORDER BY nama_barang)t`);return json(res,rows[0]?.data||[]);}catch{return res.status(500).json({ok:false,message:'Gagal memuat standar harga.'});}});
+  // Standar harga (supports ?q=...&limit=... fast search across Master Barang + public.standar_harga SSH/SBU)
+  r.get('/standar-harga-list',async(req,res)=>{
+    const q=S(req.query.q);
+    if(q){
+      const lim=Math.min(50,Math.max(5,parseInt(req.query.limit,10)||25));
+      const inst=instOf(req,req.query.instansi_id);
+      const like=`%${q}%`;
+      try{
+        const [bRes,sRes]=await Promise.all([
+          query(`SELECT id::text AS barang_id, nama, COALESCE(spesifikasi,'') AS spesifikasi, COALESCE(kodebarang,'') AS kode_barang, COALESCE(satuan,'Unit') AS satuan, COALESCE(hargasatuan,0) AS harga, COALESCE(koderekening,'') AS kode_rekening, COALESCE(stok_saat_ini,0) AS stok, 'MASTER' AS source, COALESCE(jenisbarang,'Habis Pakai') AS sheet_name FROM "SIMAPO".barang WHERE instansi_id=$1 AND isactive=true AND (nama ILIKE $2 OR COALESCE(spesifikasi,'') ILIKE $2 OR COALESCE(kodebarang,'') ILIKE $2) ORDER BY CASE WHEN LOWER(nama) LIKE LOWER($3) THEN 0 ELSE 1 END, nama LIMIT $4`,[inst,like,`${q}%`,Math.min(10,lim)]),
+          query(`SELECT id::text AS id, '' AS barang_id, uraian_barang AS nama, COALESCE(spesifikasi,'') AS spesifikasi, COALESCE(kode_barang,'') AS kode_barang, COALESCE(satuan,'Unit') AS satuan, COALESCE(harga_satuan,0) AS harga, COALESCE(kode_rekening,'') AS kode_rekening, NULL::int AS stok, COALESCE(jenis,'SSH') AS source, COALESCE(jenis,'SSH') AS sheet_name, tahun FROM public.standar_harga WHERE uraian_barang ILIKE $1 OR COALESCE(spesifikasi,'') ILIKE $1 OR COALESCE(kode_barang,'') ILIKE $1 OR COALESCE(kode_rekening,'') ILIKE $1 ORDER BY CASE WHEN LOWER(uraian_barang) LIKE LOWER($2) THEN 0 ELSE 1 END, tahun DESC, uraian_barang LIMIT $3`,[like,`${q}%`,lim]),
+        ]);
+        const merged=[...(bRes.rows||[]),...(sRes.rows||[])].slice(0,lim);
+        return json(res,merged);
+      }catch{return res.status(500).json({ok:false,message:'Gagal mencari standar harga.'});}
+    }
+    try{const {rows}=await query(`SELECT COALESCE(json_agg(row_to_json(t)),'[]'::json) data FROM(SELECT id,nama_barang nama,satuan,harga_satuan harga,sheet_name FROM "SIMAPO".standar_harga ORDER BY nama_barang)t`);return json(res,rows[0]?.data||[]);}catch{return res.status(500).json({ok:false,message:'Gagal memuat standar harga.'});}
+  });
   r.post('/standar-harga-save',async(req,res)=>{const rows=Array.isArray(req.body?.rows)?req.body.rows:[];if(!rows.length)return res.status(400).json({ok:false,message:'rows kosong.'});try{let count=0;for(const x of rows){const z=await query(`INSERT INTO "SIMAPO".standar_harga(nama_barang,satuan,harga_satuan,sheet_name) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,[S(x.nama),S(x.satuan),N(x.harga),S(x.sheet)]);count+=z.rowCount;}return res.json({ok:true,inserted:count});}catch{return res.status(500).json({ok:false,message:'Gagal menyimpan standar harga.'});}});
 
-  // Program/Kegiatan/Subkegiatan
+  // Program/Kegiatan/Subkegiatan (supports ?tahun=YYYY querying public.pks_* for active fiscal year)
   const levels={
     program:{list:`SELECT id,kode,nama FROM "SIMAPO".program ORDER BY kode`,save:`INSERT INTO "SIMAPO".program(kode,nama) VALUES($1,$2) ON CONFLICT(kode) DO UPDATE SET nama=EXCLUDED.nama,updated_at=NOW() RETURNING id`,del:`DELETE FROM "SIMAPO".program WHERE id=$1::uuid RETURNING id`},
     kegiatan:{list:`SELECT k.id,k.kode,k.nama,k.program_id,p.kode program_kode FROM "SIMAPO".kegiatan k JOIN "SIMAPO".program p ON p.id=k.program_id WHERE($1::uuid IS NULL OR k.program_id=$1::uuid) ORDER BY k.kode`,save:`INSERT INTO "SIMAPO".kegiatan(program_id,kode,nama) VALUES($1::uuid,$2,$3) ON CONFLICT(kode) DO UPDATE SET nama=EXCLUDED.nama,program_id=EXCLUDED.program_id,updated_at=NOW() RETURNING id`,del:`DELETE FROM "SIMAPO".kegiatan WHERE id=$1::uuid RETURNING id`},
     subkegiatan:{list:`SELECT s.id,s.kode,s.nama,s.kegiatan_id,k.kode kegiatan_kode FROM "SIMAPO".subkegiatan s JOIN "SIMAPO".kegiatan k ON k.id=s.kegiatan_id WHERE($1::uuid IS NULL OR s.kegiatan_id=$1::uuid) ORDER BY s.kode`,save:`INSERT INTO "SIMAPO".subkegiatan(kegiatan_id,kode,nama) VALUES($1::uuid,$2,$3) ON CONFLICT(kode) DO UPDATE SET nama=EXCLUDED.nama,kegiatan_id=EXCLUDED.kegiatan_id,updated_at=NOW() RETURNING id`,del:`DELETE FROM "SIMAPO".subkegiatan WHERE id=$1::uuid RETURNING id`}
   };
-  r.get('/pks-list',async(req,res)=>{const typ=S(req.query.type||'program');const c=levels[typ];if(!c)return res.status(400).json({ok:false,message:'type PKS tidak valid.'});try{const dep=typ==='kegiatan'?S(req.query.program_id)||null:typ==='subkegiatan'?S(req.query.kegiatan_id)||null:null;const {rows}=await query(c.list,[dep]);return json(res,rows);}catch{return res.status(500).json({ok:false,message:'Gagal memuat PKS.'});}});
+  r.get('/pks-list',async(req,res)=>{
+    const typ=S(req.query.type||'program');
+    const c=levels[typ];
+    if(!c)return res.status(400).json({ok:false,message:'type PKS tidak valid.'});
+    const tahun=parseInt(req.query.tahun,10);
+    if(tahun>=2020&&tahun<=2100){
+      try{
+        if(typ==='program'){
+          const {rows}=await query(`SELECT id::text AS id, kode, nama, tahun FROM public.pks_program WHERE tahun=$1 AND is_active IS NOT FALSE ORDER BY urutan NULLS LAST, kode`,[tahun]);
+          return json(res,rows);
+        }
+        if(typ==='kegiatan'){
+          const pid=parseInt(req.query.program_id,10)||null;
+          const {rows}=await query(`SELECT k.id::text AS id, k.kode, k.nama, k.program_id::text AS program_id, p.kode AS program_kode, k.tahun FROM public.pks_kegiatan k JOIN public.pks_program p ON p.id=k.program_id WHERE k.tahun=$1 AND k.is_active IS NOT FALSE AND ($2::int IS NULL OR k.program_id=$2::int) ORDER BY k.urutan NULLS LAST, k.kode`,[tahun,pid]);
+          return json(res,rows);
+        }
+        const kid=parseInt(req.query.kegiatan_id,10)||null;
+        const {rows}=await query(`SELECT s.id::text AS id, s.kode, s.nama, s.kegiatan_id::text AS kegiatan_id, k.kode AS kegiatan_kode, s.tahun, COALESCE(s.pagu,0) AS pagu, COALESCE(s.kode_rekening,ARRAY[]::text[]) AS kode_rekening FROM public.pks_subkegiatan s JOIN public.pks_kegiatan k ON k.id=s.kegiatan_id WHERE s.tahun=$1 AND s.is_active IS NOT FALSE AND ($2::int IS NULL OR s.kegiatan_id=$2::int) ORDER BY s.urutan NULLS LAST, s.kode`,[tahun,kid]);
+        return json(res,rows);
+      }catch{return res.status(500).json({ok:false,message:'Gagal memuat PKS tahun berjalan.'});}
+    }
+    try{const dep=typ==='kegiatan'?S(req.query.program_id)||null:typ==='subkegiatan'?S(req.query.kegiatan_id)||null:null;const {rows}=await query(c.list,[dep]);return json(res,rows);}catch{return res.status(500).json({ok:false,message:'Gagal memuat PKS.'});}
+  });
   r.post('/pks-save',async(req,res)=>{const b=req.body||{},typ=S(b.type||b.level||'program'),c=levels[typ];if(!c)return res.status(400).json({ok:false,message:'type PKS tidak valid.'});try{let p=typ==='program'?[S(b.kode),S(b.nama)]:typ==='kegiatan'?[S(b.program_id),S(b.kode),S(b.nama)]:[S(b.kegiatan_id),S(b.kode),S(b.nama)];const {rows}=await query(c.save,p);return res.json({ok:true,...rows[0]});}catch{return res.status(500).json({ok:false,message:'Gagal menyimpan PKS.'});}});
   r.all('/pks-delete',async(req,res)=>{const typ=S(req.body?.type||req.body?.level||'program'),c=levels[typ];if(!c)return res.status(400).json({ok:false,message:'type PKS tidak valid.'});try{const {rows}=await query(c.del,[id(req.body?.id)]);if(!rows.length)return res.status(404).json({ok:false,message:'Data tidak ditemukan.'});return res.json({ok:true,...rows[0]});}catch{return res.status(500).json({ok:false,message:'Gagal menghapus PKS.'});}});
 

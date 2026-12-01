@@ -850,26 +850,132 @@
     </div>
 
     <!-- Collapsible Form: Catat Pengadaan Barang Pakai Habis -->
-    <div id="permen47FormWrap" class="hidden p-4 rounded-xl bg-surface-container-low border border-outline-variant/40 space-y-3">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-extrabold text-primary uppercase tracking-wider">Form Catat Pengadaan Barang Pakai Habis</span>
-        <button type="button" onclick="window.AsetSettings?.toggleFormPermen47(false)" class="text-xs text-on-surface-variant hover:text-on-surface font-semibold cursor-pointer">Tutup</button>
+    <div id="permen47FormWrap" class="hidden p-4 rounded-xl bg-surface-container-low border border-outline-variant/40 space-y-4">
+      <div class="flex items-center justify-between gap-2 pb-2 border-b border-outline-variant/30">
+        <div>
+          <span class="text-xs font-extrabold text-primary uppercase tracking-wider">Form Catat Pengadaan Barang Pakai Habis</span>
+          <p class="text-[11px] text-on-surface-variant mt-0.5">Terhubung dengan Program/Kegiatan/Sub Kegiatan tahun berjalan, Rekening Belanja, Master Barang, dan Standar Harga (SSH/SBU).</p>
+        </div>
+        <button type="button" onclick="window.AsetSettings?.toggleFormPermen47(false)" class="text-xs text-on-surface-variant hover:text-on-surface font-semibold cursor-pointer shrink-0">Tutup</button>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <input id="p47NoNota" type="text" placeholder="No. Nota / Kwitansi (cth: BKU 12/2026)" class="min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary" />
-        <input id="p47Tgl" type="date" class="min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs font-mono text-on-surface outline-none focus:border-primary" />
-        <input id="p47Kontrak" type="text" placeholder="Bentuk Kontrak (Swakelola / Langganan)" class="min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary" />
-        <input id="p47Penyedia" type="text" placeholder="Nama Penyedia (cth: CV. Sumber Karya)" class="min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary" />
-        <input id="p47Sp2d" type="text" placeholder="No. SP2D (opsional)" class="min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary" />
-        <input id="p47SubKeg" type="text" placeholder="Kode & Nama Sub Kegiatan" class="min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary" />
+
+      <!-- 1. Identitas Nota & Dokumen -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label for="p47NoNota" class="block text-[11px] font-bold text-on-surface-variant mb-1">No. Nota / Kwitansi <span class="text-error">*</span></label>
+          <input id="p47NoNota" type="text" placeholder="cth: Bapperida.011.7/20/BAP-BRG/2026-BKU15" class="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary" />
+        </div>
+        <div>
+          <label for="p47Tgl" class="block text-[11px] font-bold text-on-surface-variant mb-1">Tanggal Nota <span class="text-error">*</span></label>
+          <input id="p47Tgl" type="date" onchange="window.AsetSettings?.onPermen47TglChange()" class="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs font-mono text-on-surface outline-none focus:border-primary" />
+        </div>
+        <div>
+          <label for="p47Kontrak" class="block text-[11px] font-bold text-on-surface-variant mb-1">Bentuk Kontrak</label>
+          <select id="p47Kontrak" class="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary">
+            <option value="Nota / Kwitansi">Nota / Kwitansi</option>
+            <option value="Swakelola">Swakelola</option>
+            <option value="Pengadaan Langsung">Pengadaan Langsung</option>
+            <option value="Langganan">Langganan</option>
+            <option value="SPK">SPK</option>
+            <option value="Kontrak">Kontrak</option>
+          </select>
+        </div>
+        <div>
+          <label for="p47Penyedia" class="block text-[11px] font-bold text-on-surface-variant mb-1">Nama Penyedia / Toko <span class="text-error">*</span></label>
+          <input id="p47Penyedia" type="text" placeholder="cth: CV. Sumber Karya / Toko Palaxxi" class="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary" />
+        </div>
+        <div>
+          <label for="p47Sp2d" class="block text-[11px] font-bold text-on-surface-variant mb-1">No. SP2D (Opsional)</label>
+          <input id="p47Sp2d" type="text" placeholder="Nomor SP2D / Dokumen Sumber" class="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs font-mono text-on-surface outline-none focus:border-primary" />
+        </div>
+        <div>
+          <label for="p47StatusSpj" class="block text-[11px] font-bold text-on-surface-variant mb-1">Status SPJ</label>
+          <select id="p47StatusSpj" class="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary">
+            <option value="belum_dikumpulkan">Belum Dikumpulkan</option>
+            <option value="proses">Proses Verifikasi</option>
+            <option value="sudah_di_map">Sudah di Map / SPJ</option>
+          </select>
+        </div>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center pt-1">
-        <input id="p47ItemNama" type="text" placeholder="Nama Barang..." class="sm:col-span-5 min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary" />
-        <input id="p47ItemJumlah" type="number" min="1" value="1" placeholder="Jml" class="sm:col-span-2 min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs font-mono text-on-surface outline-none focus:border-primary" />
-        <input id="p47ItemSatuan" type="text" value="Unit" placeholder="Satuan" class="sm:col-span-2 min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary" />
-        <input id="p47ItemHarga" type="number" min="0" placeholder="Harga Satuan (Rp)" class="sm:col-span-2 min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-lowest border border-outline-variant/40 text-xs font-mono text-on-surface outline-none focus:border-primary" />
-        <button type="button" onclick="window.AsetSettings?.addPermen47Item()" class="sm:col-span-1 min-h-[38px] px-2 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">+ Item</button>
+
+      <!-- 2. Program, Kegiatan & Sub Kegiatan Tahun Berjalan -->
+      <div class="p-3 rounded-lg bg-surface-container-lowest border border-outline-variant/30 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-extrabold text-on-surface uppercase tracking-wider">Program, Kegiatan &amp; Sub Kegiatan</span>
+          <span id="p47PksYearLabel" class="text-[11px] font-mono font-semibold text-primary">TA 2026</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label for="p47Program" class="block text-[11px] font-semibold text-on-surface-variant mb-1">Program</label>
+            <select id="p47Program" onchange="window.AsetSettings?.onPermen47ProgramChange()" class="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary">
+              <option value="">-- Memuat Program... --</option>
+            </select>
+          </div>
+          <div>
+            <label for="p47Kegiatan" class="block text-[11px] font-semibold text-on-surface-variant mb-1">Kegiatan</label>
+            <select id="p47Kegiatan" onchange="window.AsetSettings?.onPermen47KegiatanChange()" disabled class="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary disabled:opacity-60">
+              <option value="">-- Pilih Program dahulu --</option>
+            </select>
+          </div>
+          <div>
+            <label for="p47SubKegSelect" class="block text-[11px] font-semibold text-on-surface-variant mb-1">Sub Kegiatan</label>
+            <select id="p47SubKegSelect" onchange="window.AsetSettings?.onPermen47SubKegChange()" disabled class="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary disabled:opacity-60">
+              <option value="">-- Pilih Kegiatan dahulu --</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <div class="sm:col-span-4">
+            <input id="p47SubKeg" type="text" placeholder="Kode Sub Kegiatan (otomatis terisi)" class="w-full min-h-[34px] px-2.5 py-1 rounded-lg bg-surface-container-low/60 border border-outline-variant/30 text-xs font-mono text-on-surface outline-none focus:border-primary" />
+          </div>
+          <div class="sm:col-span-8">
+            <input id="p47SubKegUraian" type="text" placeholder="Uraian Sub Kegiatan (otomatis terisi atau ketik manual)" class="w-full min-h-[34px] px-2.5 py-1 rounded-lg bg-surface-container-low/60 border border-outline-variant/30 text-xs text-on-surface outline-none focus:border-primary" />
+          </div>
+        </div>
       </div>
+
+      <!-- 3. Tambah Item Barang (Master Barang + Standar Harga SSH/SBU) -->
+      <div class="p-3 rounded-lg bg-surface-container-lowest border border-outline-variant/30 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-extrabold text-on-surface uppercase tracking-wider">Item Barang Pengadaan</span>
+          <span id="p47ItemSubPreview" class="text-[11px] font-mono font-bold text-on-surface-variant tabular-nums">Subtotal: Rp 0</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <div class="sm:col-span-5">
+            <label for="p47ItemRekening" class="block text-[11px] font-semibold text-on-surface-variant mb-1">Rekening Belanja</label>
+            <select id="p47ItemRekening" class="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary">
+              <option value="">-- Pilih Rekening Belanja (opsional) --</option>
+            </select>
+          </div>
+          <div class="sm:col-span-7 relative">
+            <label for="p47ItemNama" class="block text-[11px] font-semibold text-on-surface-variant mb-1">Cari / Nama Barang (Master &amp; SSH/SBU) <span class="text-error">*</span></label>
+            <input id="p47ItemNama" type="text" autocomplete="off" oninput="window.AsetSettings?.onPermen47ItemSearch(this.value)" onfocus="window.AsetSettings?.onPermen47ItemSearch(this.value)" placeholder="Ketik minimal 2 huruf, cth: Kertas HVS, Tinta, Pulpen..." class="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary" />
+            <div id="p47ItemSuggest" class="hidden absolute z-40 left-0 right-0 top-full mt-1 max-h-64 overflow-y-auto rounded-xl bg-surface-container-lowest border border-outline-variant/60 shadow-lg divide-y divide-outline-variant/20"></div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end">
+          <div class="col-span-2 sm:col-span-4">
+            <label for="p47ItemSpek" class="block text-[11px] font-semibold text-on-surface-variant mb-1">Spesifikasi (Opsional)</label>
+            <input id="p47ItemSpek" type="text" placeholder="Merk / ukuran / tipe" class="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary" />
+          </div>
+          <div class="col-span-1 sm:col-span-2">
+            <label for="p47ItemJumlah" class="block text-[11px] font-semibold text-on-surface-variant mb-1">Volume</label>
+            <input id="p47ItemJumlah" type="number" min="0.01" step="any" value="1" oninput="window.AsetSettings?.updatePermen47ItemPreview()" placeholder="Jml" class="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs font-mono tabular-nums text-on-surface outline-none focus:border-primary" />
+          </div>
+          <div class="col-span-1 sm:col-span-2">
+            <label for="p47ItemSatuan" class="block text-[11px] font-semibold text-on-surface-variant mb-1">Satuan</label>
+            <input id="p47ItemSatuan" type="text" value="Unit" placeholder="Rim / Pcs / Unit" class="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary" />
+          </div>
+          <div class="col-span-1 sm:col-span-3">
+            <label for="p47ItemHarga" class="block text-[11px] font-semibold text-on-surface-variant mb-1">Harga Satuan (Rp)</label>
+            <input id="p47ItemHarga" type="number" min="0" step="any" oninput="window.AsetSettings?.updatePermen47ItemPreview()" placeholder="0" class="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs font-mono tabular-nums text-on-surface outline-none focus:border-primary" />
+          </div>
+          <div class="col-span-1 sm:col-span-1">
+            <button type="button" onclick="window.AsetSettings?.addPermen47Item()" class="w-full min-h-[38px] px-2 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">+ Item</button>
+          </div>
+        </div>
+      </div>
+
       <div id="p47DraftItems" class="space-y-1.5 text-xs text-on-surface-variant">Belum ada item barang ditambahkan.</div>
       <div class="flex items-center justify-between pt-2 border-t border-outline-variant/30">
         <span id="p47DraftTotal" class="text-xs font-bold font-mono text-on-surface tabular-nums">Total: Rp 0</span>
@@ -1649,6 +1755,6 @@
 <script src="js/lib/docxtemplater.min.js"></script>
 <script src="js/stitch-pickers.js"></script>
 <script src="js/stitch-aset-bast-kir.js?v=20261126"></script>
-<script src="js/stitch-aset-settings.js?v=20261125"></script>
+<script src="js/stitch-aset-settings.js?v=20261201"></script>
 
 </body></html>

@@ -1178,6 +1178,238 @@
 
   /* ── TAB 5: LAPORAN BARANG PERMEN 47 (FORMAT PERMENDAGRI NO. 47) ──────── */
   let _p47DraftItems = [];
+  let _p47RekeningList = [];
+  let _p47RekeningLoaded = false;
+  let _p47PksLoadedYear = null;
+  let _p47SubKegCache = [];
+  let _p47SuggestRows = [];
+  let _p47SuggestTimer = null;
+  let _p47PickedItem = null; // { barang_id, kode_barang, kode_rekening, nama }
+
+  function _p47ActiveYear() {
+    const tglVal = String(d.getElementById('p47Tgl')?.value || '').trim();
+    const yTgl = parseInt(tglVal.slice(0, 4), 10);
+    if (yTgl >= 2020 && yTgl <= 2100) return yTgl;
+    const yFilter = parseInt(d.getElementById('permen47Tahun')?.value, 10);
+    if (yFilter >= 2020 && yFilter <= 2100) return yFilter;
+    return new Date().getFullYear();
+  }
+
+  async function loadPermen47Master() {
+    if (_p47RekeningLoaded) return;
+    const sel = d.getElementById('p47ItemRekening');
+    try {
+      const r = await fetch('/api/simapo/penerimaan');
+      const j = await r.json().catch(() => ({}));
+      const data = j?.data || (Array.isArray(j) ? j[0]?.data : null) || {};
+      _p47RekeningList = Array.isArray(data.rekening) ? data.rekening : [];
+      _p47RekeningLoaded = true;
+      if (sel) {
+        sel.innerHTML = '<option value="">-- Pilih Rekening Belanja (opsional) --</option>' +
+          _p47RekeningList.map((rk) => `<option value="${esc(rk.kode)}" data-uraian="${esc(rk.uraian || '')}">${esc(rk.kode)} — ${esc(rk.uraian || '')}</option>`).join('');
+      }
+    } catch { /* ignore */ }
+  }
+
+  async function loadPermen47PksPrograms(forceYear) {
+    const tahun = forceYear || _p47ActiveYear();
+    const lbl = d.getElementById('p47PksYearLabel');
+    if (lbl) lbl.textContent = `TA ${tahun}`;
+    if (_p47PksLoadedYear === tahun) return;
+    _p47PksLoadedYear = tahun;
+    const progSel = d.getElementById('p47Program');
+    const kegSel = d.getElementById('p47Kegiatan');
+    const subSel = d.getElementById('p47SubKegSelect');
+    if (!progSel) return;
+    progSel.innerHTML = '<option value="">Memuat Program...</option>';
+    if (kegSel) { kegSel.innerHTML = '<option value="">-- Pilih Program dahulu --</option>'; kegSel.disabled = true; }
+    if (subSel) { subSel.innerHTML = '<option value="">-- Pilih Kegiatan dahulu --</option>'; subSel.disabled = true; }
+    try {
+      const r = await fetch(`/api/simapo/pks-list?type=program&tahun=${encodeURIComponent(tahun)}`);
+      let list = await r.json().catch(() => []);
+      if (!Array.isArray(list)) list = Array.isArray(list?.data) ? list.data : [];
+      if (!list.length) {
+        const fb = await fetch('/api/simapo/pks-list?type=program');
+        const fbData = await fb.json().catch(() => []);
+        list = Array.isArray(fbData) ? fbData : [];
+      }
+      progSel.innerHTML = '<option value="">-- Pilih Program --</option>' +
+        list.map((p) => `<option value="${esc(p.id)}" data-kode="${esc(p.kode || '')}">${esc(p.kode)} — ${esc(p.nama)}</option>`).join('');
+    } catch {
+      progSel.innerHTML = '<option value="">Gagal memuat Program</option>';
+    }
+  }
+
+  async function onPermen47ProgramChange() {
+    const progId = String(d.getElementById('p47Program')?.value || '').trim();
+    const kegSel = d.getElementById('p47Kegiatan');
+    const subSel = d.getElementById('p47SubKegSelect');
+    if (subSel) { subSel.innerHTML = '<option value="">-- Pilih Kegiatan dahulu --</option>'; subSel.disabled = true; }
+    if (!kegSel) return;
+    if (!progId) {
+      kegSel.innerHTML = '<option value="">-- Pilih Program dahulu --</option>';
+      kegSel.disabled = true;
+      return;
+    }
+    kegSel.disabled = true;
+    kegSel.innerHTML = '<option value="">Memuat Kegiatan...</option>';
+    const tahun = _p47ActiveYear();
+    const isIntId = /^\d+$/.test(progId);
+    const url = isIntId
+      ? `/api/simapo/pks-list?type=kegiatan&tahun=${encodeURIComponent(tahun)}&program_id=${encodeURIComponent(progId)}`
+      : `/api/simapo/pks-list?type=kegiatan&program_id=${encodeURIComponent(progId)}`;
+    try {
+      const r = await fetch(url);
+      let list = await r.json().catch(() => []);
+      if (!Array.isArray(list)) list = Array.isArray(list?.data) ? list.data : [];
+      kegSel.innerHTML = '<option value="">-- Pilih Kegiatan --</option>' +
+        list.map((k) => `<option value="${esc(k.id)}" data-kode="${esc(k.kode || '')}">${esc(k.kode)} — ${esc(k.nama)}</option>`).join('');
+      kegSel.disabled = false;
+    } catch {
+      kegSel.innerHTML = '<option value="">Gagal memuat Kegiatan</option>';
+    }
+  }
+
+  async function onPermen47KegiatanChange() {
+    const kegId = String(d.getElementById('p47Kegiatan')?.value || '').trim();
+    const subSel = d.getElementById('p47SubKegSelect');
+    if (!subSel) return;
+    if (!kegId) {
+      subSel.innerHTML = '<option value="">-- Pilih Kegiatan dahulu --</option>';
+      subSel.disabled = true;
+      return;
+    }
+    subSel.disabled = true;
+    subSel.innerHTML = '<option value="">Memuat Sub Kegiatan...</option>';
+    const tahun = _p47ActiveYear();
+    const isIntId = /^\d+$/.test(kegId);
+    const url = isIntId
+      ? `/api/simapo/pks-list?type=subkegiatan&tahun=${encodeURIComponent(tahun)}&kegiatan_id=${encodeURIComponent(kegId)}`
+      : `/api/simapo/pks-list?type=subkegiatan&kegiatan_id=${encodeURIComponent(kegId)}`;
+    try {
+      const r = await fetch(url);
+      let list = await r.json().catch(() => []);
+      if (!Array.isArray(list)) list = Array.isArray(list?.data) ? list.data : [];
+      _p47SubKegCache = list;
+      subSel.innerHTML = '<option value="">-- Pilih Sub Kegiatan --</option>' +
+        list.map((s) => `<option value="${esc(s.id)}">${esc(s.kode)} — ${esc(s.nama)}</option>`).join('');
+      subSel.disabled = false;
+    } catch {
+      subSel.innerHTML = '<option value="">Gagal memuat Sub Kegiatan</option>';
+    }
+  }
+
+  function onPermen47SubKegChange() {
+    const subId = String(d.getElementById('p47SubKegSelect')?.value || '').trim();
+    const found = _p47SubKegCache.find((s) => String(s.id) === subId);
+    if (!found) return;
+    const kodeEl = d.getElementById('p47SubKeg');
+    const urEl = d.getElementById('p47SubKegUraian');
+    if (kodeEl) kodeEl.value = found.kode || '';
+    if (urEl) urEl.value = found.nama || '';
+  }
+
+  function onPermen47TglChange() {
+    const y = _p47ActiveYear();
+    if (y !== _p47PksLoadedYear) loadPermen47PksPrograms(y);
+  }
+
+  function updatePermen47ItemPreview() {
+    const el = d.getElementById('p47ItemSubPreview');
+    if (!el) return;
+    const vol = Math.max(0, parseFloat(d.getElementById('p47ItemJumlah')?.value) || 0);
+    const harga = Math.max(0, parseFloat(d.getElementById('p47ItemHarga')?.value) || 0);
+    el.textContent = `Subtotal: ${formatRp(vol * harga)}`;
+  }
+
+  function hidePermen47Suggest() {
+    const box = d.getElementById('p47ItemSuggest');
+    if (box) box.classList.add('hidden');
+  }
+
+  function onPermen47ItemSearch(rawQ) {
+    const q = String(rawQ || '').trim();
+    if (_p47PickedItem && _p47PickedItem.nama !== q) _p47PickedItem = null;
+    clearTimeout(_p47SuggestTimer);
+    const box = d.getElementById('p47ItemSuggest');
+    if (!box) return;
+    if (q.length < 2) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    _p47SuggestTimer = setTimeout(async () => {
+      try {
+        const instId = (localStorage.getItem('MY_INSTANSI') || localStorage.getItem('_sess_inst') || 'bapperida').trim() || 'bapperida';
+        const r = await fetch(`/api/simapo/standar-harga-list?q=${encodeURIComponent(q)}&limit=25&instansi_id=${encodeURIComponent(instId)}`);
+        let rows = await r.json().catch(() => []);
+        if (!Array.isArray(rows)) rows = Array.isArray(rows?.data) ? rows.data : [];
+        _p47SuggestRows = rows;
+        if (!rows.length) {
+          box.innerHTML = '<div class="px-3 py-2 text-[11px] text-on-surface-variant">Tidak ditemukan di Master/SSH — tetap bisa diinput manual.</div>';
+          box.classList.remove('hidden');
+          return;
+        }
+        box.innerHTML = rows.map((it, idx) => {
+          const isMaster = it.source === 'MASTER';
+          const tagCls = isMaster ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-blue-50 text-blue-700 border-blue-200';
+          const tagTxt = isMaster ? `Master • Stok ${it.stok ?? 0}` : `${esc(it.source || 'SSH')}${it.tahun ? ` ${it.tahun}` : ''}`;
+          return `
+            <button type="button" onmousedown="event.preventDefault(); window.AsetSettings?.pickPermen47Suggest(${idx})" class="w-full text-left px-3 py-2 hover:bg-surface-container-low transition-colors cursor-pointer flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-semibold text-on-surface truncate">${esc(it.nama || '')}</div>
+                ${it.spesifikasi ? `<div class="text-[11px] text-on-surface-variant truncate">${esc(it.spesifikasi)}</div>` : ''}
+                <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                  <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${tagCls}">${tagTxt}</span>
+                  ${it.kode_rekening ? `<span class="text-[10px] font-mono text-on-surface-variant">${esc(it.kode_rekening)}</span>` : ''}
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xs font-mono font-bold text-primary tabular-nums">${formatRp(it.harga || 0)}</div>
+                <div class="text-[10px] text-on-surface-variant">per ${esc(it.satuan || 'Unit')}</div>
+              </div>
+            </button>`;
+        }).join('');
+        box.classList.remove('hidden');
+      } catch {
+        box.classList.add('hidden');
+      }
+    }, 200);
+  }
+
+  function pickPermen47Suggest(idx) {
+    const it = _p47SuggestRows[idx];
+    if (!it) return;
+    _p47PickedItem = {
+      barang_id: it.barang_id || '',
+      kode_barang: it.kode_barang || '',
+      kode_rekening: it.kode_rekening || '',
+      nama: it.nama || '',
+    };
+    const nmEl = d.getElementById('p47ItemNama');
+    const spEl = d.getElementById('p47ItemSpek');
+    const satEl = d.getElementById('p47ItemSatuan');
+    const hrgEl = d.getElementById('p47ItemHarga');
+    const rekEl = d.getElementById('p47ItemRekening');
+    if (nmEl) nmEl.value = it.nama || '';
+    if (spEl) spEl.value = it.spesifikasi || '';
+    if (satEl) satEl.value = it.satuan || 'Unit';
+    if (hrgEl) hrgEl.value = Number(it.harga || 0) || '';
+    if (rekEl && it.kode_rekening && !rekEl.value) {
+      const match = Array.from(rekEl.options).find((o) => o.value === it.kode_rekening);
+      if (match) rekEl.value = match.value;
+    }
+    hidePermen47Suggest();
+    updatePermen47ItemPreview();
+  }
+
+  d.addEventListener('click', (ev) => {
+    const box = d.getElementById('p47ItemSuggest');
+    const inp = d.getElementById('p47ItemNama');
+    if (box && !box.classList.contains('hidden') && !box.contains(ev.target) && ev.target !== inp) {
+      box.classList.add('hidden');
+    }
+  });
 
   function toggleFormPermen47(forceState) {
     const wrap = d.getElementById('permen47FormWrap');
@@ -1187,6 +1419,9 @@
     if (show) {
       const tglEl = d.getElementById('p47Tgl');
       if (tglEl && !tglEl.value) tglEl.value = new Date().toISOString().slice(0, 10);
+      loadPermen47Master();
+      loadPermen47PksPrograms();
+      updatePermen47ItemPreview();
     }
   }
 
@@ -1201,25 +1436,56 @@
       return;
     }
     box.innerHTML = _p47DraftItems.map((it, idx) => `
-      <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-surface-container-lowest border border-outline-variant/30">
-        <span class="text-xs font-semibold text-on-surface truncate">${esc(it.nama_barang)} — <span class="font-mono">${it.volume} ${esc(it.satuan)} x ${formatRp(it.harga_satuan)}</span></span>
+      <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant/30">
+        <div class="min-w-0">
+          <div class="text-xs font-semibold text-on-surface truncate">
+            ${esc(it.nama_barang)}${it.spesifikasi ? ` <span class="font-normal text-on-surface-variant">(${esc(it.spesifikasi)})</span>` : ''}
+          </div>
+          <div class="text-[11px] text-on-surface-variant flex flex-wrap items-center gap-2 mt-0.5">
+            <span class="font-mono tabular-nums">${it.volume} ${esc(it.satuan)} &times; ${formatRp(it.harga_satuan)}</span>
+            ${it.kode_rekening ? `<span class="font-mono text-[10px] text-primary">${esc(it.kode_rekening)}${it.uraian_belanja ? ` — ${esc(it.uraian_belanja)}` : ''}</span>` : ''}
+          </div>
+        </div>
         <div class="flex items-center gap-2 shrink-0">
           <span class="font-mono font-bold text-primary text-xs tabular-nums">${formatRp(it.volume * it.harga_satuan)}</span>
-          <button type="button" onclick="window.AsetSettings?.removePermen47Item(${idx})" class="text-error font-bold text-xs cursor-pointer">&times;</button>
+          <button type="button" onclick="window.AsetSettings?.removePermen47Item(${idx})" class="w-6 h-6 rounded-md hover:bg-error/10 text-error font-bold text-sm cursor-pointer">&times;</button>
         </div>
       </div>`).join('');
   }
 
   function addPermen47Item() {
     const nama = String(d.getElementById('p47ItemNama')?.value || '').trim();
-    const vol = Math.max(1, parseInt(d.getElementById('p47ItemJumlah')?.value, 10) || 1);
+    const spek = String(d.getElementById('p47ItemSpek')?.value || '').trim();
+    const vol = Math.max(0.01, parseFloat(d.getElementById('p47ItemJumlah')?.value) || 1);
     const sat = String(d.getElementById('p47ItemSatuan')?.value || 'Unit').trim() || 'Unit';
     const harga = Math.max(0, parseFloat(d.getElementById('p47ItemHarga')?.value) || 0);
-    if (!nama) return;
-    _p47DraftItems.push({ nama_barang: nama, volume: vol, satuan: sat, harga_satuan: harga });
+    const rekEl = d.getElementById('p47ItemRekening');
+    const kodeRek = String(rekEl?.value || '').trim() || (_p47PickedItem?.kode_rekening || '');
+    const optRek = rekEl?.selectedOptions?.[0];
+    const uraianBelanja = String(optRek?.dataset?.uraian || '').trim();
+    if (!nama) {
+      if (w.Swal) w.Swal.fire({ icon: 'warning', title: 'Nama Barang Kosong', text: 'Pilih dari daftar atau ketik nama barang terlebih dahulu.' });
+      return;
+    }
+    const picked = _p47PickedItem && _p47PickedItem.nama === nama ? _p47PickedItem : null;
+    _p47DraftItems.push({
+      barang_id: picked?.barang_id || '',
+      kode_barang: picked?.kode_barang || '',
+      nama_barang: nama,
+      spesifikasi: spek,
+      volume: vol,
+      satuan: sat,
+      harga_satuan: harga,
+      kode_rekening: kodeRek,
+      uraian_belanja: uraianBelanja,
+    });
+    _p47PickedItem = null;
     if (d.getElementById('p47ItemNama')) d.getElementById('p47ItemNama').value = '';
+    if (d.getElementById('p47ItemSpek')) d.getElementById('p47ItemSpek').value = '';
     if (d.getElementById('p47ItemJumlah')) d.getElementById('p47ItemJumlah').value = '1';
     if (d.getElementById('p47ItemHarga')) d.getElementById('p47ItemHarga').value = '';
+    hidePermen47Suggest();
+    updatePermen47ItemPreview();
     renderPermen47DraftItems();
   }
 
@@ -1229,6 +1495,13 @@
   }
 
   async function savePermen47Nota() {
+    const noNota = String(d.getElementById('p47NoNota')?.value || '').trim();
+    const tglNota = String(d.getElementById('p47Tgl')?.value || new Date().toISOString().slice(0, 10)).trim();
+    const penyedia = String(d.getElementById('p47Penyedia')?.value || '').trim();
+    if (!noNota || !tglNota || !penyedia) {
+      if (w.Swal) w.Swal.fire({ icon: 'warning', title: 'Data Nota Belum Lengkap', text: 'No. Nota/Kwitansi, Tanggal Nota, dan Nama Penyedia wajib diisi.' });
+      return;
+    }
     if (!_p47DraftItems.length) {
       if (w.Swal) w.Swal.fire({ icon: 'warning', title: 'Belum Ada Item', text: 'Tambahkan minimal 1 item barang terlebih dahulu.' });
       return;
@@ -1237,15 +1510,18 @@
     if (btn) btn.disabled = true;
     try {
       const instId = (localStorage.getItem('MY_INSTANSI') || localStorage.getItem('_sess_inst') || 'bapperida').trim() || 'bapperida';
+      const kontrakVal = String(d.getElementById('p47Kontrak')?.value || 'Nota / Kwitansi').trim();
       const payload = {
-        no_nota: String(d.getElementById('p47NoNota')?.value || '').trim(),
-        tgl_nota: String(d.getElementById('p47Tgl')?.value || new Date().toISOString().slice(0, 10)),
-        kontrak: String(d.getElementById('p47Kontrak')?.value || 'Swakelola').trim(),
-        bentuk_kontrak: String(d.getElementById('p47Kontrak')?.value || 'Swakelola').trim(),
-        penyedia: String(d.getElementById('p47Penyedia')?.value || '').trim(),
-        nama_penyedia: String(d.getElementById('p47Penyedia')?.value || '').trim(),
+        no_nota: noNota,
+        tgl_nota: tglNota,
+        kontrak: kontrakVal,
+        bentuk_kontrak: kontrakVal,
+        penyedia,
+        nama_penyedia: penyedia,
         no_sp2d: String(d.getElementById('p47Sp2d')?.value || '').trim(),
+        status_spj: String(d.getElementById('p47StatusSpj')?.value || 'belum_dikumpulkan').trim(),
         sub_kegiatan: String(d.getElementById('p47SubKeg')?.value || '').trim(),
+        sub_kegiatan_uraian: String(d.getElementById('p47SubKegUraian')?.value || '').trim(),
         instansi_id: instId,
         items: _p47DraftItems,
       };
@@ -1257,6 +1533,10 @@
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.ok === false) throw new Error(j.message || `HTTP ${r.status}`);
       _p47DraftItems = [];
+      ['p47NoNota', 'p47Penyedia', 'p47Sp2d', 'p47SubKeg', 'p47SubKegUraian'].forEach((id) => {
+        const el = d.getElementById(id);
+        if (el) el.value = '';
+      });
       renderPermen47DraftItems();
       toggleFormPermen47(false);
       if (w.Swal) w.Swal.fire({ icon: 'success', title: 'Tersimpan', text: j.message || 'Penerimaan barang berhasil disimpan.' });
@@ -1618,6 +1898,13 @@
     openEditPermen47Row,
     deletePermen47Row,
     toggleFormPermen47,
+    onPermen47ProgramChange,
+    onPermen47KegiatanChange,
+    onPermen47SubKegChange,
+    onPermen47TglChange,
+    onPermen47ItemSearch,
+    pickPermen47Suggest,
+    updatePermen47ItemPreview,
     addPermen47Item,
     removePermen47Item,
     savePermen47Nota,

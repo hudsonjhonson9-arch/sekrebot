@@ -27,14 +27,14 @@ export const MASTER_SQL =
 
 export const INSERT_NOTA_SQL =
   `INSERT INTO "SIMAPO".penerimaan_barang
-     (instansi_id, no_nota, tgl_nota, penyedia, total_nilai, no_sp2d, kontrak, sub_kegiatan, status_spj, created_by)
-   VALUES ($1, $2, $3::date, $4, $5, $6, $7, $8, $9, $10)
+     (instansi_id, no_nota, tgl_nota, penyedia, total_nilai, no_sp2d, kontrak, sub_kegiatan, status_spj, created_by, sub_kegiatan_uraian)
+   VALUES ($1, $2, $3::date, $4, $5, $6, $7, $8, $9, $10, $11)
    RETURNING id`;
 
 // Volume boleh desimal dari form; kolomnya numeric, jadi biarkan Postgres yang
 // memotong. NUMERIC(10,2)-kan di sini akan menolak volume pecahan yang sah.
 export const INSERT_DETAIL_SQL =
-  `INSERT INTO "SIMAPO".detail_penerimaan (penerimaan_id, barang_id, volume, harga_satuan, total_harga)
+  `INSERT INTO "SIMAPO".detail_penerimaan (penerimaan_id, barang_id, volume, harga_satuan, total_harga, kode_rekening, uraian_belanja)
    VALUES %VALUES%
    RETURNING barang_id, volume`;
 
@@ -349,17 +349,44 @@ export function createSimapoRouter({ query, withTransaction }) {
       const notaId = await withTransaction(async (client) => {
         const nota = await client.query(INSERT_NOTA_SQL, [
           inst, noNota, tglNota, penyedia, total,
-          S(body.no_sp2d), S(body.kontrak), S(body.sub_kegiatan),
-          S(body.status_spj) || 'belum_dikumpulkan', S(body.created_by) || 'system',
+          S(body.no_sp2d), S(body.kontrak || body.bentuk_kontrak), S(body.sub_kegiatan),
+          S(body.status_spj) || 'belum_dikumpulkan', S(body.created_by) || S(req.user?.nip) || 'system',
+          S(body.sub_kegiatan_uraian),
         ]);
 
+        const resolvedItems = [];
+        for (const it of items) {
+          let barangId = S(it.barang_id);
+          if (!barangId && S(it.nama_barang)) {
+            const nama = S(it.nama_barang);
+            const found = await client.query(
+              `SELECT id FROM "SIMAPO".barang WHERE LOWER(TRIM(nama)) = LOWER(TRIM($1)) AND instansi_id = $2 LIMIT 1`,
+              [nama, inst]
+            );
+            if (found.rows.length) {
+              barangId = found.rows[0].id;
+            } else {
+              const kode = S(it.kode_barang) || `BPH-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+              const insB = await client.query(
+                `INSERT INTO "SIMAPO".barang
+                   (id, kodebarang, koderekening, nama, satuan, jenisbarang, spesifikasi, stok_saat_ini, minimumstok, hargasatuan, isactive, createdat, updatedat, instansi_id)
+                 VALUES (gen_random_uuid()::text, $1, $2, $3, $4, 'Habis Pakai', $5, 0, 0, $6, true, NOW(), NOW(), $7)
+                 RETURNING id`,
+                [kode, S(it.kode_rekening) || null, nama, S(it.satuan) || 'Unit', S(it.spesifikasi) || null, N(it.harga_satuan), inst]
+              );
+              barangId = insB.rows[0].id;
+            }
+          }
+          resolvedItems.push({ ...it, barang_id: barangId });
+        }
+
         const params = [nota.rows[0].id];
-        const tuples = items.map((it) => {
+        const tuples = resolvedItems.map((it) => {
           const volume = N(it.volume) || 1;
           const harga = N(it.harga_satuan);
-          const n = params.length;
-          params.push(S(it.barang_id), volume, harga, volume * harga);
-          return `($${n}, $${n + 1}, $${n + 2}, $${n + 3})`;
+          const n = params.length + 1;
+          params.push(S(it.barang_id), volume, harga, volume * harga, S(it.kode_rekening), S(it.uraian_belanja));
+          return `($1, $${n}, $${n + 1}, $${n + 2}, $${n + 3}, $${n + 4}, $${n + 5})`;
         });
         await client.query(INSERT_DETAIL_SQL.replace('%VALUES%', tuples.join(', ')), params);
         await client.query(UPDATE_STOK_SQL, [nota.rows[0].id]);
