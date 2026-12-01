@@ -1798,19 +1798,32 @@
 
   function _autoJenisLog() {
     const editId = d.getElementById('adminLogEditId')?.value || '';
-    if (editId) return; // hanya auto-pilih saat menambah log baru
     const jam = d.getElementById('adminLogJam')?.value || '';
     const sel = d.getElementById('adminLogJenisSelect');
     if (!jam || !sel) return;
     const tot = toMin(jam);
     if (tot === null) return;
 
+    const cur = String(sel.value || '').trim().toUpperCase();
+    const isTimeJenis = ['MASUK', 'DI LUAR JAM MASUK', 'PULANG', 'DI LUAR JAM PULANG'].includes(cur);
+    if (editId && !isTimeJenis) return; // saat edit IZIN/SAKIT/TUGAS/TANPA BERITA, jangan ubah jenis otomatis
+
+    const jk = _rangePayload?.jam_kerja || _harianPayload?.jam_kerja || {};
+    const masukLim = toMin(jk.masuk) ?? (7 * 60 + 15);   // default 07:15
+    const pulangLim = toMin(jk.pulang) ?? (14 * 60 + 30); // default 14:30
+
     ensureLogJenisOptions();
-    let target = 'PULANG';
-    if (tot <= 480) target = 'MASUK'; // <= 08:00
-    else if (tot < 720) target = 'DI LUAR JAM MASUK'; // 08:01 - 11:59
-    else if (tot < 870) target = 'DI LUAR JAM PULANG'; // 12:00 - 14:29
-    else target = 'PULANG'; // >= 14:30
+    let target;
+    if (editId && (cur === 'MASUK' || cur === 'DI LUAR JAM MASUK')) {
+      target = tot > masukLim ? 'DI LUAR JAM MASUK' : 'MASUK';
+    } else if (editId && (cur === 'PULANG' || cur === 'DI LUAR JAM PULANG')) {
+      target = tot < pulangLim ? 'DI LUAR JAM PULANG' : 'PULANG';
+    } else {
+      if (tot <= masukLim) target = 'MASUK';
+      else if (tot < 720) target = 'DI LUAR JAM MASUK'; // lewat jam masuk s.d. 11:59
+      else if (tot < pulangLim) target = 'DI LUAR JAM PULANG'; // 12:00 s.d. sebelum jam pulang
+      else target = 'PULANG';
+    }
 
     sel.value = target;
     if (w.StitchPicker && typeof w.StitchPicker.refreshSelect === 'function') {

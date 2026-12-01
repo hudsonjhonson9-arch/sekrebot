@@ -72,9 +72,46 @@ const UPDATE_BY_KEYS_INSTANSI = `
 export function createLogRouter({ query }) {
   const router = express.Router();
 
+  const MASUK_GROUP = ['MASUK', 'DI LUAR JAM MASUK'];
+  const PULANG_GROUP = ['PULANG', 'DI LUAR JAM PULANG'];
+
+  function parseMin(str) {
+    const m = String(str || '').match(/(\d{1,2}):(\d{2})/);
+    return m ? (Number(m[1]) * 60 + Number(m[2])) : null;
+  }
+
+  async function classifyTimeJenis({ jenis, jam, instansiId }) {
+    const j = String(jenis || '').trim().toUpperCase();
+    const isMasuk = MASUK_GROUP.includes(j);
+    const isPulang = PULANG_GROUP.includes(j);
+    if (!isMasuk && !isPulang) return j;
+    const jamMin = parseMin(jam);
+    if (jamMin === null) return j;
+
+    let masukLimit = 7 * 60 + 15;   // default 07:15
+    let pulangLimit = 14 * 60 + 30; // default 14:30
+    try {
+      const inst = String(instansiId || 'bapperida');
+      const r = await query(
+        `SELECT masuk, pulang FROM jam_absen WHERE instansi_id = $1 OR instansi_id = 'all' ORDER BY CASE WHEN instansi_id = $1 THEN 0 ELSE 1 END LIMIT 1`,
+        [inst]
+      );
+      const row = r?.rows?.[0];
+      const mLim = parseMin(row?.masuk);
+      const pLim = parseMin(row?.pulang);
+      if (mLim !== null) masukLimit = mLim;
+      if (pLim !== null) pulangLimit = pLim;
+    } catch (_) {}
+
+    if (isMasuk) return jamMin > masukLimit ? 'DI LUAR JAM MASUK' : 'MASUK';
+    return jamMin < pulangLimit ? 'DI LUAR JAM PULANG' : 'PULANG';
+  }
+
   async function resolveExistingLogId({ req, subjectId, tanggal, jenis }) {
-    const params = [subjectId, String(tanggal).slice(0, 10), jenis];
-    const conds = [`"ID"::text=$1`, `"Tanggal"=$2`, `"Jenis Absen"=$3`];
+    const j = String(jenis || '').trim().toUpperCase();
+    const group = MASUK_GROUP.includes(j) ? MASUK_GROUP : (PULANG_GROUP.includes(j) ? PULANG_GROUP : [j]);
+    const params = [subjectId, String(tanggal).slice(0, 10), group];
+    const conds = [`"ID"::text=$1`, `"Tanggal"=$2`, `UPPER("Jenis Absen") = ANY($3::text[])`];
     if (req.user?.role !== 'SUPERADMIN') {
       params.push(req.user?.instansi_id);
       conds.push(`instansi_id=$${params.length}`);
@@ -132,6 +169,7 @@ export function createLogRouter({ query }) {
 
       const bebas = req.user?.role === 'SUPERADMIN';
       const tgl = String(v.tanggal).slice(0, 10);
+      v.jenis = await classifyTimeJenis({ jenis: v.jenis, jam: v.jam, instansiId: p.instansi_id });
 
       // ── 1 keterangan per pegawai+tanggal ──
       // Jenis keterangan menimpa baris keterangan lain di tanggal yang sama
@@ -205,6 +243,8 @@ export function createLogRouter({ query }) {
       if (!v.tanggal || !v.jam || !v.jenis) {
         return res.status(400).json({ ok: false, message: PESAN_TIDAK_LENGKAP });
       }
+
+      v.jenis = await classifyTimeJenis({ jenis: v.jenis, jam: v.jam, instansiId: req.user?.instansi_id });
 
       // Kalau client belum/kagak bisa menebak ID_Log (cache rekap hangus),
       // temukan sendiri lewat (pegawai + tanggal + jenis): sudah ada log = edit.

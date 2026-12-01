@@ -415,7 +415,7 @@ export function createStitchApiRouter(deps = {}) {
             let masukLimit = 7 * 60 + 15;
             let pulangLimit = 14 * 60 + 30;
             const jkRes = await query(
-              `SELECT masuk, pulang FROM jam_kerja WHERE instansi_id = $1 OR instansi_id = 'all' ORDER BY CASE WHEN instansi_id = $1 THEN 0 ELSE 1 END LIMIT 1`,
+              `SELECT masuk, pulang FROM jam_absen WHERE instansi_id = $1 OR instansi_id = 'all' ORDER BY CASE WHEN instansi_id = $1 THEN 0 ELSE 1 END LIMIT 1`,
               [instansiId]
             ).catch(() => ({ rows: [] }));
             const jk = jkRes?.rows?.[0];
