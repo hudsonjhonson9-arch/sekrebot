@@ -42,6 +42,17 @@
     return '';
   }
 
+  function isAdminUser() {
+    try {
+      const uObj = JSON.parse(localStorage.getItem('tg_user_obj_v5') || 'null') || {};
+      if (uObj.is_admin === true) return true;
+      const role = String(uObj.role || uObj.Role || localStorage.getItem('MY_ROLE') || localStorage.getItem('_sess_role') || '').trim().toUpperCase();
+      return ['ADMIN', 'SUPERADMIN', 'KEPALA', 'SEKRETARIS', 'KABID', 'IRBAN'].includes(role);
+    } catch (_) {
+      return false;
+    }
+  }
+
   function isExplicitNonAdmin() {
     try {
       const uObj = JSON.parse(localStorage.getItem('tg_user_obj_v5') || 'null') || {};
@@ -188,9 +199,45 @@
           aside.w-72 { transform: translateX(-100%); transition: transform .25s cubic-bezier(.22,1,.36,1); }
           aside.w-72.stitch-drawer-open { transform: translateX(0); }
           div.pl-72 { padding-left: 0 !important; }
-          header.left-72 { left: 0 !important; padding-left: 1rem !important; padding-right: 1rem !important; }
-          main { padding-left: 1rem !important; padding-right: 1rem !important; padding-bottom: 6.5rem !important; }
+          header.left-72 {
+            left: 0 !important;
+            height: 60px !important;
+            padding-left: 0.75rem !important;
+            padding-right: 0.75rem !important;
+            gap: 0.5rem !important;
+            overflow: hidden !important;
+          }
+          header.left-72 > div:first-child {
+            min-width: 0 !important;
+            flex: 1 1 auto !important;
+            overflow: hidden !important;
+          }
+          header.left-72 > div:last-child {
+            flex-shrink: 0 !important;
+            gap: 0.375rem !important;
+          }
+          header.left-72 #rekapLiveClock,
+          header.left-72 #adminLiveClock,
+          header.left-72 #arsipLiveClock,
+          header.left-72 #asetLiveClock,
+          header.left-72 #kiosk-wita-clock,
+          header.left-72 #profilLiveClock {
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            font-size: 11px !important;
+          }
+          header.left-72 a[href*="index.html"] {
+            white-space: nowrap !important;
+            padding: 0.375rem 0.625rem !important;
+            font-size: 11px !important;
+          }
+          main { padding-top: 4.75rem !important; padding-left: 0.875rem !important; padding-right: 0.875rem !important; padding-bottom: 6.5rem !important; }
           #stitchStandaloneResizeHandle, #stitchStandalonePinBtn { display: none !important; }
+        }
+        @media (max-width: 767px) {
+          header.left-72 [data-portal-user-name],
+          header.left-72 [data-portal-user-meta] { display: none !important; }
         }
         @media (min-width: 1024px) {
           #stitchStandaloneBottomNav { display: none !important; }
@@ -414,9 +461,19 @@
     const sidebarAside = document.querySelector('aside.w-72');
     const sidebarNav = sidebarAside ? sidebarAside.querySelector('nav') : null;
 
-    // 0. Upgrade tombol "Mode HP (Mobile)" di header ke index.html?mode=mobile
-    document.querySelectorAll('header a[href="index.html"]').forEach((link) => {
+    // 0. Tombol "Mode HP (Mobile)" di header: hanya tampil untuk Admin, selain admin disembunyikan
+    const canSwitchMode = isAdminUser();
+    document.querySelectorAll('header a[href="index.html"], header a[href^="index.html?"]').forEach((link) => {
+      if (!canSwitchMode) {
+        link.style.display = 'none';
+        return;
+      }
       link.setAttribute('href', 'index.html?mode=mobile');
+      link.classList.add('whitespace-nowrap', 'shrink-0');
+      const labelSpan = link.querySelector('span:last-child');
+      if (labelSpan && /Mode HP/i.test(labelSpan.textContent || '')) {
+        labelSpan.textContent = 'Mode HP';
+      }
       if (!link.dataset.stitchMobileBound) {
         link.dataset.stitchMobileBound = '1';
         link.addEventListener('click', () => {

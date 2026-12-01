@@ -87,29 +87,29 @@
         <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">Rekapitulasi Presensi &amp; Laporan Resmi</h1>
         <p class="text-xs text-slate-500 dark:text-slate-400">Rekap rentang tanggal, daftar hadir harian berparaf, kalender pegawai, koreksi log absen, serta ekspor PDF/Excel &amp; Telegram.</p>
       </div>
-      <div class="flex flex-wrap items-center gap-2 shrink-0">
-        <button type="button" onclick="openAdminRekapPreview()" class="min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer">
+      <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0 w-full xl:w-auto">
+        <button type="button" onclick="openAdminRekapPreview()" class="col-span-2 sm:col-span-1 min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer">
           <span class="material-symbols-outlined text-[18px]">visibility</span>
           <span>Pratinjau &amp; Cetak</span>
         </button>
-        <button type="button" onclick="exportAdminRekapPDF()" class="min-h-[42px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer">
-          <span class="material-symbols-outlined text-[18px]">picture_as_pdf</span>
+        <button type="button" onclick="exportAdminRekapPDF()" class="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer">
+          <span class="material-symbols-outlined text-[17px] text-rose-600 dark:text-rose-400">picture_as_pdf</span>
           <span>Unduh PDF</span>
         </button>
-        <button type="button" onclick="exportAdminRekapXLSX()" class="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer">
-          <span class="material-symbols-outlined text-[18px]">table_view</span>
-          <span>Unduh Excel (.xlsx)</span>
+        <button type="button" onclick="exportAdminRekapXLSX()" class="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer">
+          <span class="material-symbols-outlined text-[17px] text-emerald-600 dark:text-emerald-400">table_view</span>
+          <span>Unduh Excel</span>
         </button>
-        <button type="button" onclick="sendAdminRekapToTelegram()" class="min-h-[42px] px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer">
-          <span class="material-symbols-outlined text-[18px]">send</span>
-          <span>Kirim Telegram</span>
+        <button type="button" onclick="sendAdminRekapToTelegram()" class="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer">
+          <span class="material-symbols-outlined text-[17px] text-sky-600 dark:text-sky-400">send</span>
+          <span>Telegram</span>
         </button>
-        <button type="button" onclick="openAdminLogFormModal()" class="min-h-[42px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer">
-          <span class="material-symbols-outlined text-[18px]">add_circle</span>
+        <button type="button" onclick="openAdminLogFormModal()" class="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer">
+          <span class="material-symbols-outlined text-[17px] text-blue-600 dark:text-blue-400">add_circle</span>
           <span>Tambah Log</span>
         </button>
-        <a href="cetak-tpp.html" class="min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition-all">
-          <span class="material-symbols-outlined text-[18px] text-blue-600 dark:text-blue-400">receipt_long</span>
+        <a href="cetak-tpp.html" class="col-span-2 sm:col-span-1 min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all">
+          <span class="material-symbols-outlined text-[17px] text-slate-600 dark:text-slate-300">receipt_long</span>
           <span>Lampiran TPP</span>
         </a>
       </div>

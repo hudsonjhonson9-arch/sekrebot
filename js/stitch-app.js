@@ -671,6 +671,11 @@
       if (sppdInput) sppdInput.value = `${u.nama} - NIP. ${u.nip}`;
 
       const isAdmin = isStitchAdminUser(u);
+      const desktopModeBtn = document.getElementById('btnHeaderModeDesktop');
+      if (desktopModeBtn) {
+        desktopModeBtn.classList.toggle('hidden', !isAdmin);
+        desktopModeBtn.classList.toggle('flex', isAdmin);
+      }
       const profilAdminEl = document.getElementById('profilAdminSection');
       if (profilAdminEl) profilAdminEl.classList.toggle('hidden', !isAdmin);
       if (window.StitchShell && typeof window.StitchShell.syncRole === 'function') {
