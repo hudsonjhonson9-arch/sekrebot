@@ -78,18 +78,23 @@ export function resolvePeriode(periode, tahun) {
 }
 
 export function resolvePermen47Category(item) {
-  const rawCat = String(item?.uraian_belanja || item?.nama_kategori || '').trim();
-  if (rawCat && !/^barang pakai habis lainnya$/i.test(rawCat)) return rawCat;
-  const nm = String(item?.nama_barang || item?.nama || '').toLowerCase();
-  if (/\b(kertas|hvs|amplop|map|stopmap|buku|notes|post-it|cover|jilid)\b/.test(nm)) return 'Kertas dan Cover';
-  if (/\b(tinta|toner|cartridge|flashdisk|mouse|keyboard|kabel|printer|komputer|laptop|usb)\b/.test(nm)) return 'Bahan Komputer';
-  if (/\b(cetak|spanduk|banner|baliho|fotokopi|foto copy|stiker|brosur|undangan)\b/.test(nm)) return 'Bahan Cetak';
-  if (/\b(pulpen|bolpoin|pensil|spidol|klip|staples|isi staples|gunting|cutter|cuter|lem|lakban|penggaris|penghapus|binder|ordner|bantex|tip-ex|stabilo|atk)\b/.test(nm)) return 'Alat Tulis Kantor (ATK)';
-  if (/\b(sabun|sapu|pel|tisu|tissue|pembersih|pewangi|detergen|sikat|lap|kanebo|sampah)\b/.test(nm)) return 'Alat / Bahan Kebersihan';
-  if (/\b(lampu|baterai|saklar|stop kontak|listrik|colokan|mc[b])\b/.test(nm)) return 'Alat Listrik';
-  if (/\b(makan|minum|snack|kopi|teh|gula|air mineral|aqua|kue|nasi)\b/.test(nm)) return 'Makanan dan Minuman';
-  if (/\b(cat|paku|semen|kuas|thinner|kayu|pipa|kunci)\b/.test(nm)) return 'Bahan Bangunan';
-  return rawCat || 'Barang Pakai Habis Lainnya';
+  const kodeRek = String(item?.kode_rekening || item?.koderekening || '').trim();
+  const uraian = String(item?.uraian_belanja || '').trim();
+  if (kodeRek) {
+    return {
+      key: kodeRek,
+      label: uraian ? `${kodeRek} — ${uraian}` : kodeRek,
+      kode_rekening: kodeRek,
+      uraian_belanja: uraian,
+    };
+  }
+  const fallback = String(uraian || item?.nama_kategori || '').trim() || 'TANPA KODE REKENING';
+  return {
+    key: `~${fallback.toUpperCase()}`,
+    label: fallback,
+    kode_rekening: '',
+    uraian_belanja: uraian,
+  };
 }
 
 export function groupPermen47Rows(items) {
@@ -101,16 +106,20 @@ export function groupPermen47Rows(items) {
   let totalNilai = 0;
 
   items.forEach((item) => {
-    const catName = resolvePermen47Category(item);
-    if (!categoryMap.has(catName)) {
-      categoryMap.set(catName, { name: catName, items: [] });
+    const grpInfo = resolvePermen47Category(item);
+    if (!categoryMap.has(grpInfo.key)) {
+      categoryMap.set(grpInfo.key, { ...grpInfo, items: [] });
+    } else if (!categoryMap.get(grpInfo.key).uraian_belanja && grpInfo.uraian_belanja) {
+      const existing = categoryMap.get(grpInfo.key);
+      existing.uraian_belanja = grpInfo.uraian_belanja;
+      existing.label = existing.kode_rekening ? `${existing.kode_rekening} — ${grpInfo.uraian_belanja}` : grpInfo.uraian_belanja;
     }
     const jumlah = Number(item.jumlah) || 1;
     const harga = Number(item.harga_satuan) || 0;
     const nilai = Number(item.total_nilai) || (jumlah * harga);
     totalNilai += nilai;
 
-    categoryMap.get(catName).items.push({
+    categoryMap.get(grpInfo.key).items.push({
       ...item,
       jumlah,
       harga_satuan: harga,
@@ -165,19 +174,20 @@ export function groupPermen47Rows(items) {
   });
 
   let catIdx = 1;
-  const sortedCategories = Array.from(categoryMap.entries()).sort((a, b) => b[1].items.length - a[1].items.length);
-  for (const [catName, catGroup] of sortedCategories) {
+  const sortedCategories = Array.from(categoryMap.entries()).sort((a, b) => a[0].localeCompare(b[0], 'id'));
+  for (const [, catGroup] of sortedCategories) {
     const catTotal = catGroup.items.reduce((s, it) => s + it.total_nilai, 0);
     const catVol = catGroup.items.reduce((s, it) => s + it.jumlah, 0);
 
-    // Level 5: Sub-objek / Pembatas Kategori (A, B, C, ...)
+    // Level 5: Pembatas berdasarkan Kode Rekening Belanja (A, B, C, ...)
     hierarchicalRows.push({
       is_header: true,
       level: 5,
       section_letter: colName(catIdx),
       item_count: catGroup.items.length,
+      kode_rekening: catGroup.kode_rekening || '',
       kode_parts: [1, 1, 7, 1, catIdx, '', ''],
-      nama: catName.toUpperCase(),
+      nama: catGroup.label.toUpperCase(),
       jumlah: catVol,
       total_nilai: catTotal,
       nilai_perolehan: catTotal,

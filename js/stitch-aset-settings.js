@@ -1571,18 +1571,11 @@
   let _p47ActiveSection = 'ALL';
 
   function resolvePermen47Section(r) {
-    const rawCat = String(r.uraian_belanja || r.nama_kategori || '').trim();
-    if (rawCat && !/^barang pakai habis lainnya$/i.test(rawCat)) return rawCat;
-    const nm = String(r.nama_barang || r.nama || '').toLowerCase();
-    if (/\b(kertas|hvs|amplop|map|stopmap|buku|notes|post-it|cover|jilid)\b/.test(nm)) return 'Kertas dan Cover';
-    if (/\b(tinta|toner|cartridge|flashdisk|mouse|keyboard|kabel|printer|komputer|laptop|usb)\b/.test(nm)) return 'Bahan Komputer';
-    if (/\b(cetak|spanduk|banner|baliho|fotokopi|foto copy|stiker|brosur|undangan)\b/.test(nm)) return 'Bahan Cetak';
-    if (/\b(pulpen|bolpoin|pensil|spidol|klip|staples|isi staples|gunting|cutter|cuter|lem|lakban|penggaris|penghapus|binder|ordner|bantex|tip-ex|stabilo|atk)\b/.test(nm)) return 'Alat Tulis Kantor (ATK)';
-    if (/\b(sabun|sapu|pel|tisu|tissue|pembersih|pewangi|detergen|sikat|lap|kanebo|sampah)\b/.test(nm)) return 'Alat / Bahan Kebersihan';
-    if (/\b(lampu|baterai|saklar|stop kontak|listrik|colokan|mc[b])\b/.test(nm)) return 'Alat Listrik';
-    if (/\b(makan|minum|snack|kopi|teh|gula|air mineral|aqua|kue|nasi)\b/.test(nm)) return 'Makanan dan Minuman';
-    if (/\b(cat|paku|semen|kuas|thinner|kayu|pipa|kunci)\b/.test(nm)) return 'Bahan Bangunan';
-    return rawCat || 'Barang Pakai Habis Lainnya';
+    const kodeRek = String(r.kode_rekening || r.koderekening || '').trim();
+    const uraian = String(r.uraian_belanja || '').trim();
+    if (kodeRek) return uraian ? `${kodeRek} — ${uraian}` : kodeRek;
+    const fallback = String(uraian || r.nama_kategori || '').trim();
+    return fallback || 'Tanpa Kode Rekening';
   }
 
   function setPermen47Section(sec) {
@@ -1610,17 +1603,24 @@
     const leafRowsAll = (rows || []).filter((r) => !r.is_header);
     const sectionMap = new Map();
     leafRowsAll.forEach((r) => {
-      const sec = resolvePermen47Section(r);
-      if (!sectionMap.has(sec)) sectionMap.set(sec, { name: sec, items: [], qty: 0, total: 0 });
-      const grp = sectionMap.get(sec);
+      const kodeRek = String(r.kode_rekening || r.koderekening || '').trim();
+      const uraian = String(r.uraian_belanja || '').trim();
+      const key = kodeRek || `~${resolvePermen47Section(r).toUpperCase()}`;
+      const label = resolvePermen47Section(r);
+      if (!sectionMap.has(key)) sectionMap.set(key, { key, name: label, kode_rekening: kodeRek, uraian_belanja: uraian, items: [], qty: 0, total: 0 });
+      const grp = sectionMap.get(key);
+      if (!grp.uraian_belanja && uraian && kodeRek) {
+        grp.uraian_belanja = uraian;
+        grp.name = `${kodeRek} — ${uraian}`;
+      }
       const jml = Number(r.jumlah || r.volume) || 1;
       const tot = Number(r.total_nilai || r.total || (jml * (Number(r.harga_satuan || r.hargasatuan || r.harga) || 0))) || 0;
       grp.items.push(r);
       grp.qty += jml;
       grp.total += tot;
     });
-    const sections = Array.from(sectionMap.values());
-    if (_p47ActiveSection !== 'ALL' && !sectionMap.has(_p47ActiveSection)) {
+    const sections = Array.from(sectionMap.values()).sort((a, b) => a.key.localeCompare(b.key, 'id'));
+    if (_p47ActiveSection !== 'ALL' && !sections.some((s) => s.name === _p47ActiveSection)) {
       _p47ActiveSection = 'ALL';
     }
     const visibleSections = _p47ActiveSection === 'ALL' ? sections : sections.filter((s) => s.name === _p47ActiveSection);
