@@ -77,6 +77,21 @@ export function resolvePeriode(periode, tahun) {
   return { periode: p, tahun: y, startDate, endDate, label, tglTtd };
 }
 
+export function resolvePermen47Category(item) {
+  const rawCat = String(item?.uraian_belanja || item?.nama_kategori || '').trim();
+  if (rawCat && !/^barang pakai habis lainnya$/i.test(rawCat)) return rawCat;
+  const nm = String(item?.nama_barang || item?.nama || '').toLowerCase();
+  if (/\b(kertas|hvs|amplop|map|stopmap|buku|notes|post-it|cover|jilid)\b/.test(nm)) return 'Kertas dan Cover';
+  if (/\b(tinta|toner|cartridge|flashdisk|mouse|keyboard|kabel|printer|komputer|laptop|usb)\b/.test(nm)) return 'Bahan Komputer';
+  if (/\b(cetak|spanduk|banner|baliho|fotokopi|foto copy|stiker|brosur|undangan)\b/.test(nm)) return 'Bahan Cetak';
+  if (/\b(pulpen|bolpoin|pensil|spidol|klip|staples|isi staples|gunting|cutter|cuter|lem|lakban|penggaris|penghapus|binder|ordner|bantex|tip-ex|stabilo|atk)\b/.test(nm)) return 'Alat Tulis Kantor (ATK)';
+  if (/\b(sabun|sapu|pel|tisu|tissue|pembersih|pewangi|detergen|sikat|lap|kanebo|sampah)\b/.test(nm)) return 'Alat / Bahan Kebersihan';
+  if (/\b(lampu|baterai|saklar|stop kontak|listrik|colokan|mc[b])\b/.test(nm)) return 'Alat Listrik';
+  if (/\b(makan|minum|snack|kopi|teh|gula|air mineral|aqua|kue|nasi)\b/.test(nm)) return 'Makanan dan Minuman';
+  if (/\b(cat|paku|semen|kuas|thinner|kayu|pipa|kunci)\b/.test(nm)) return 'Bahan Bangunan';
+  return rawCat || 'Barang Pakai Habis Lainnya';
+}
+
 export function groupPermen47Rows(items) {
   if (!items || !items.length) {
     return { hierarchicalRows: [], totalNilai: 0, leafCount: 0 };
@@ -86,7 +101,7 @@ export function groupPermen47Rows(items) {
   let totalNilai = 0;
 
   items.forEach((item) => {
-    const catName = String(item.nama_kategori || 'BARANG PAKAI HABIS LAINNYA').trim();
+    const catName = resolvePermen47Category(item);
     if (!categoryMap.has(catName)) {
       categoryMap.set(catName, { name: catName, items: [] });
     }
@@ -150,14 +165,17 @@ export function groupPermen47Rows(items) {
   });
 
   let catIdx = 1;
-  for (const [catName, catGroup] of categoryMap.entries()) {
+  const sortedCategories = Array.from(categoryMap.entries()).sort((a, b) => b[1].items.length - a[1].items.length);
+  for (const [catName, catGroup] of sortedCategories) {
     const catTotal = catGroup.items.reduce((s, it) => s + it.total_nilai, 0);
     const catVol = catGroup.items.reduce((s, it) => s + it.jumlah, 0);
 
-    // Level 5: Sub-objek (Kategori)
+    // Level 5: Sub-objek / Pembatas Kategori (A, B, C, ...)
     hierarchicalRows.push({
       is_header: true,
       level: 5,
+      section_letter: colName(catIdx),
+      item_count: catGroup.items.length,
       kode_parts: [1, 1, 7, 1, catIdx, '', ''],
       nama: catName.toUpperCase(),
       jumlah: catVol,
@@ -238,16 +256,18 @@ export function buildWorkbook(sheets) {
     <numFmt numFmtId="164" formatCode="#,##0"/>
     <numFmt numFmtId="165" formatCode="#,##0.00"/>
   </numFmts>
-  <fonts count="4">
+  <fonts count="5">
     <font><name val="Calibri"/><sz val="11"/></font>
     <font><b/><name val="Calibri"/><sz val="11"/></font>
     <font><b/><name val="Calibri"/><sz val="12"/></font>
     <font><b/><name val="Calibri"/><sz val="14"/></font>
+    <font><b/><color rgb="FF1E3A8A"/><name val="Calibri"/><sz val="11"/></font>
   </fonts>
-  <fills count="3">
+  <fills count="4">
     <fill><patternFill patternType="none"/></fill>
     <fill><patternFill patternType="gray125"/></fill>
     <fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE8EEF7"/></patternFill></fill>
   </fills>
   <borders count="3">
     <border><left/><right/><top/><bottom/></border>
@@ -267,7 +287,7 @@ export function buildWorkbook(sheets) {
   <cellStyleXfs count="1">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
   </cellStyleXfs>
-  <cellXfs count="13">
+  <cellXfs count="16">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
     <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"><alignment horizontal="center" vertical="center"/></xf>
@@ -281,6 +301,9 @@ export function buildWorkbook(sheets) {
     <xf numFmtId="164" fontId="1" fillId="0" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
     <xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
     <xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="4" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
   </cellXfs>
   <cellStyles count="1">
     <cellStyle name="Normal" xfId="0" builtinId="0"/>
@@ -500,22 +523,31 @@ export function generatePermen47Excel({ periode, tahun, instansi_id, rows, total
     const kp = Array.isArray(r.kode_parts) ? r.kode_parts : [];
 
     if (r.is_header) {
-      cells.push({ colNum: 1, value: '', style: 5 });
+      const isSection = r.level === 5;
+      const stCenter = isSection ? 13 : 12;
+      const stLeft = isSection ? 14 : 7;
+      const stNum = isSection ? 15 : 8;
+      const stBlank = isSection ? 14 : 4;
+      const stBlankCenter = isSection ? 13 : 5;
+      const stBlankNum = isSection ? 15 : 6;
+      const label = isSection && r.item_count ? `${r.nama || ''} (${r.item_count} ITEM)` : (r.nama || '');
+
+      cells.push({ colNum: 1, value: isSection ? (r.section_letter || '') : '', style: stBlankCenter });
       for (let c = 0; c < 7; c++) {
-        cells.push({ colNum: 2 + c, value: kp[c] ?? '', style: 12 });
+        cells.push({ colNum: 2 + c, value: kp[c] ?? '', style: stCenter });
       }
-      cells.push({ colNum: 9, value: r.nama || '', style: 7 });
-      cells.push({ colNum: 10, value: '', style: 4 });
-      cells.push({ colNum: 11, value: '', style: 5 });
-      cells.push({ colNum: 12, value: r.jumlah || '', style: r.jumlah ? 8 : 5 });
-      cells.push({ colNum: 13, value: '', style: 5 });
-      cells.push({ colNum: 14, value: '', style: 6 });
-      cells.push({ colNum: 15, value: r.total_nilai || '', style: r.total_nilai ? 8 : 6 });
-      cells.push({ colNum: 16, value: '', style: 6 });
-      cells.push({ colNum: 17, value: r.nilai_perolehan || '', style: r.nilai_perolehan ? 8 : 6 });
-      cells.push({ colNum: 18, value: '', style: 6 });
+      cells.push({ colNum: 9, value: label, style: stLeft });
+      cells.push({ colNum: 10, value: '', style: stBlank });
+      cells.push({ colNum: 11, value: '', style: stBlankCenter });
+      cells.push({ colNum: 12, value: r.jumlah || '', style: r.jumlah ? stNum : stBlankCenter });
+      cells.push({ colNum: 13, value: '', style: stBlankCenter });
+      cells.push({ colNum: 14, value: '', style: stBlankNum });
+      cells.push({ colNum: 15, value: r.total_nilai || '', style: r.total_nilai ? stNum : stBlankNum });
+      cells.push({ colNum: 16, value: '', style: stBlankNum });
+      cells.push({ colNum: 17, value: r.nilai_perolehan || '', style: r.nilai_perolehan ? stNum : stBlankNum });
+      cells.push({ colNum: 18, value: '', style: stBlankNum });
       for (let c = 19; c <= 27; c++) {
-        cells.push({ colNum: c, value: '', style: 4 });
+        cells.push({ colNum: c, value: '', style: stBlank });
       }
     } else {
       // Leaf item row
@@ -544,7 +576,7 @@ export function generatePermen47Excel({ periode, tahun, instansi_id, rows, total
       cells.push({ colNum: 27, value: r.keterangan || '', style: 4 });
     }
 
-    sheetRows.push({ rowNum: curRow++, cells });
+    sheetRows.push({ rowNum: curRow++, height: r.is_header && r.level === 5 ? 22 : undefined, cells });
   });
 
   // Total Row
