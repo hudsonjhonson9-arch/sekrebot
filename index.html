@@ -1816,9 +1816,9 @@
 
         <!-- Action Buttons -->
         <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-          <button type="button" onclick="loadAdminRekapData()" class="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
+          <button type="button" onclick="loadAdminRekapData()" title="Segarkan data rekap" aria-label="Segarkan data rekap" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
             <span class="material-symbols-outlined text-[18px]">refresh</span>
-            <span>Muat Data</span>
+            <span>Segarkan</span>
           </button>
           <button type="button" onclick="openAdminLogFormModal()" class="min-h-[44px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer">
             <span class="material-symbols-outlined text-[18px]">add_circle</span>
@@ -1847,7 +1847,7 @@
 
         <!-- Responsive Data Container -->
         <div id="adminRekapListContainer" class="max-h-[540px] overflow-y-auto pr-1">
-          <div class="p-8 text-center text-xs text-slate-400">Klik <strong>Muat Data</strong> untuk menampilkan rekap kehadiran seluruh pegawai.</div>
+          <div class="p-8 text-center text-xs text-slate-400">Memuat data rekapitulasi presensi...</div>
         </div>
       </div>
 
@@ -4377,6 +4377,6 @@
   <script src="js/stitch-arsip-agenda.js?v=20261125"></script>
   <script src="js/stitch-admin-mobile.js?v=20261124"></script>
   <script src="js/rekap-pdf.js"></script>
-  <script src="js/stitch-admin-rekap.js?v=20261124"></script>
+  <script src="js/stitch-admin-rekap.js?v=20261201"></script>
 </body>
 </html>

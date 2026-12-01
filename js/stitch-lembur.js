@@ -283,6 +283,8 @@
   d.addEventListener('DOMContentLoaded', () => {
     if (d.getElementById('lemburTableBody')) {
       initInputs();
+      d.getElementById('lemburDari')?.addEventListener('change', () => load());
+      d.getElementById('lemburSampai')?.addEventListener('change', () => load());
       load();
     }
   });

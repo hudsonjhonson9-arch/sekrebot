@@ -367,8 +367,17 @@
       bindFilterControl('adminRekapBidangFilter', 'change', filterAdminRekapList);
       bindFilterControl('adminRekapSearch', 'input', filterAdminRekapList);
       bindFilterControl('adminRekapSearchHarian', 'input', filterAdminRekapList);
-      bindFilterControl('adminRekapDari', 'change', () => updatePresetButtons('custom'));
-      bindFilterControl('adminRekapSampai', 'change', () => updatePresetButtons('custom'));
+      let _dateReloadTimer = null;
+      const onDateRangeChange = () => {
+        updatePresetButtons('custom');
+        if (_dateReloadTimer) clearTimeout(_dateReloadTimer);
+        _dateReloadTimer = setTimeout(() => {
+          _dateReloadTimer = null;
+          if (_mode !== 'harian') loadAdminRekapData();
+        }, 120);
+      };
+      bindFilterControl('adminRekapDari', 'change', onDateRangeChange);
+      bindFilterControl('adminRekapSampai', 'change', onDateRangeChange);
       bindFilterControl('adminRekapTanggalHarian', 'change', () => { if (_mode === 'harian') loadAdminRekapData(); });
 
       initPrintOptionListeners();
