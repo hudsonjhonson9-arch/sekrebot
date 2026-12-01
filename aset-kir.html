@@ -901,26 +901,26 @@
       <!-- 2. Program, Kegiatan & Sub Kegiatan Tahun Berjalan -->
       <div class="p-3 rounded-lg bg-surface-container-lowest border border-outline-variant/30 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[11px] font-extrabold text-on-surface uppercase tracking-wider">Program, Kegiatan &amp; Sub Kegiatan</span>
+          <span class="text-[11px] font-extrabold text-on-surface uppercase tracking-wider">Sub Kegiatan, Kegiatan &amp; Program</span>
           <span id="p47PksYearLabel" class="text-[11px] font-mono font-semibold text-primary">TA 2026</span>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div>
+          <label for="p47SubKegSelect" class="block text-[11px] font-semibold text-on-surface-variant mb-1">Pilih Langsung Sub Kegiatan (Program &amp; Kegiatan otomatis mengikuti)</label>
+          <select id="p47SubKegSelect" onchange="window.AsetSettings?.onPermen47SubKegChange()" class="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary">
+            <option value="">-- Memuat Sub Kegiatan... --</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
             <label for="p47Program" class="block text-[11px] font-semibold text-on-surface-variant mb-1">Program</label>
             <select id="p47Program" onchange="window.AsetSettings?.onPermen47ProgramChange()" class="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary">
-              <option value="">-- Memuat Program... --</option>
+              <option value="">-- Semua Program --</option>
             </select>
           </div>
           <div>
             <label for="p47Kegiatan" class="block text-[11px] font-semibold text-on-surface-variant mb-1">Kegiatan</label>
-            <select id="p47Kegiatan" onchange="window.AsetSettings?.onPermen47KegiatanChange()" disabled class="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary disabled:opacity-60">
-              <option value="">-- Pilih Program dahulu --</option>
-            </select>
-          </div>
-          <div>
-            <label for="p47SubKegSelect" class="block text-[11px] font-semibold text-on-surface-variant mb-1">Sub Kegiatan</label>
-            <select id="p47SubKegSelect" onchange="window.AsetSettings?.onPermen47SubKegChange()" disabled class="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary disabled:opacity-60">
-              <option value="">-- Pilih Kegiatan dahulu --</option>
+            <select id="p47Kegiatan" onchange="window.AsetSettings?.onPermen47KegiatanChange()" class="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface outline-none focus:border-primary">
+              <option value="">-- Semua Kegiatan --</option>
             </select>
           </div>
         </div>
@@ -1755,6 +1755,6 @@
 <script src="js/lib/docxtemplater.min.js"></script>
 <script src="js/stitch-pickers.js"></script>
 <script src="js/stitch-aset-bast-kir.js?v=20261126"></script>
-<script src="js/stitch-aset-settings.js?v=20261201"></script>
+<script src="js/stitch-aset-settings.js?v=20261201b"></script>
 
 </body></html>

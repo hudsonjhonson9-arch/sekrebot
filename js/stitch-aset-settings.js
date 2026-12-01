@@ -1181,6 +1181,8 @@
   let _p47RekeningList = [];
   let _p47RekeningLoaded = false;
   let _p47PksLoadedYear = null;
+  let _p47PksPrograms = [];
+  let _p47PksKegiatan = [];
   let _p47SubKegCache = [];
   let _p47SuggestRows = [];
   let _p47SuggestTimer = null;
@@ -1195,6 +1197,11 @@
     return new Date().getFullYear();
   }
 
+  function _p47RefreshSelects() {
+    const wrap = d.getElementById('permen47FormWrap');
+    if (wrap) refreshPickers(wrap);
+  }
+
   async function loadPermen47Master() {
     if (_p47RekeningLoaded) return;
     const sel = d.getElementById('p47ItemRekening');
@@ -1207,8 +1214,42 @@
       if (sel) {
         sel.innerHTML = '<option value="">-- Pilih Rekening Belanja (opsional) --</option>' +
           _p47RekeningList.map((rk) => `<option value="${esc(rk.kode)}" data-uraian="${esc(rk.uraian || '')}">${esc(rk.kode)} — ${esc(rk.uraian || '')}</option>`).join('');
+        _p47RefreshSelects();
       }
     } catch { /* ignore */ }
+  }
+
+  function _p47RenderPksOptions({ programId = '', kegiatanId = '', subKegId = '' } = {}) {
+    const progSel = d.getElementById('p47Program');
+    const kegSel = d.getElementById('p47Kegiatan');
+    const subSel = d.getElementById('p47SubKegSelect');
+
+    if (progSel) {
+      progSel.innerHTML = '<option value="">-- Semua Program --</option>' +
+        _p47PksPrograms.map((p) => `<option value="${esc(p.id)}">${esc(p.kode)} — ${esc(p.nama)}</option>`).join('');
+      progSel.value = programId ? String(programId) : '';
+    }
+
+    const kegList = programId
+      ? _p47PksKegiatan.filter((k) => String(k.program_id) === String(programId))
+      : _p47PksKegiatan;
+    if (kegSel) {
+      kegSel.innerHTML = '<option value="">-- Semua Kegiatan --</option>' +
+        kegList.map((k) => `<option value="${esc(k.id)}">${esc(k.kode)} — ${esc(k.nama)}</option>`).join('');
+      kegSel.value = kegiatanId && kegList.some((k) => String(k.id) === String(kegiatanId)) ? String(kegiatanId) : '';
+    }
+
+    const subList = kegiatanId
+      ? _p47SubKegCache.filter((s) => String(s.kegiatan_id) === String(kegiatanId))
+      : programId
+        ? _p47SubKegCache.filter((s) => String(s.program_id) === String(programId))
+        : _p47SubKegCache;
+    if (subSel) {
+      subSel.innerHTML = '<option value="">-- Pilih Sub Kegiatan --</option>' +
+        subList.map((s) => `<option value="${esc(s.id)}">${esc(s.kode)} — ${esc(s.nama)}</option>`).join('');
+      subSel.value = subKegId && subList.some((s) => String(s.id) === String(subKegId)) ? String(subKegId) : '';
+    }
+    _p47RefreshSelects();
   }
 
   async function loadPermen47PksPrograms(forceYear) {
@@ -1217,96 +1258,73 @@
     if (lbl) lbl.textContent = `TA ${tahun}`;
     if (_p47PksLoadedYear === tahun) return;
     _p47PksLoadedYear = tahun;
-    const progSel = d.getElementById('p47Program');
-    const kegSel = d.getElementById('p47Kegiatan');
     const subSel = d.getElementById('p47SubKegSelect');
-    if (!progSel) return;
-    progSel.innerHTML = '<option value="">Memuat Program...</option>';
-    if (kegSel) { kegSel.innerHTML = '<option value="">-- Pilih Program dahulu --</option>'; kegSel.disabled = true; }
-    if (subSel) { subSel.innerHTML = '<option value="">-- Pilih Kegiatan dahulu --</option>'; subSel.disabled = true; }
+    if (subSel) subSel.innerHTML = '<option value="">Memuat Sub Kegiatan...</option>';
+    const fetchArr = async (url) => {
+      const r = await fetch(url);
+      const j = await r.json().catch(() => []);
+      return Array.isArray(j) ? j : (Array.isArray(j?.data) ? j.data : []);
+    };
     try {
-      const r = await fetch(`/api/simapo/pks-list?type=program&tahun=${encodeURIComponent(tahun)}`);
-      let list = await r.json().catch(() => []);
-      if (!Array.isArray(list)) list = Array.isArray(list?.data) ? list.data : [];
-      if (!list.length) {
-        const fb = await fetch('/api/simapo/pks-list?type=program');
-        const fbData = await fb.json().catch(() => []);
-        list = Array.isArray(fbData) ? fbData : [];
+      let [progs, kegs, subs] = await Promise.all([
+        fetchArr(`/api/simapo/pks-list?type=program&tahun=${encodeURIComponent(tahun)}`),
+        fetchArr(`/api/simapo/pks-list?type=kegiatan&tahun=${encodeURIComponent(tahun)}`),
+        fetchArr(`/api/simapo/pks-list?type=subkegiatan&tahun=${encodeURIComponent(tahun)}`),
+      ]);
+      if (!subs.length && !progs.length) {
+        [progs, kegs, subs] = await Promise.all([
+          fetchArr('/api/simapo/pks-list?type=program'),
+          fetchArr('/api/simapo/pks-list?type=kegiatan'),
+          fetchArr('/api/simapo/pks-list?type=subkegiatan'),
+        ]);
       }
-      progSel.innerHTML = '<option value="">-- Pilih Program --</option>' +
-        list.map((p) => `<option value="${esc(p.id)}" data-kode="${esc(p.kode || '')}">${esc(p.kode)} — ${esc(p.nama)}</option>`).join('');
+      _p47PksPrograms = progs;
+      _p47PksKegiatan = kegs;
+      _p47SubKegCache = subs;
+      _p47RenderPksOptions();
     } catch {
-      progSel.innerHTML = '<option value="">Gagal memuat Program</option>';
+      if (subSel) subSel.innerHTML = '<option value="">Gagal memuat Sub Kegiatan</option>';
     }
   }
 
-  async function onPermen47ProgramChange() {
+  function onPermen47ProgramChange() {
     const progId = String(d.getElementById('p47Program')?.value || '').trim();
-    const kegSel = d.getElementById('p47Kegiatan');
-    const subSel = d.getElementById('p47SubKegSelect');
-    if (subSel) { subSel.innerHTML = '<option value="">-- Pilih Kegiatan dahulu --</option>'; subSel.disabled = true; }
-    if (!kegSel) return;
-    if (!progId) {
-      kegSel.innerHTML = '<option value="">-- Pilih Program dahulu --</option>';
-      kegSel.disabled = true;
-      return;
-    }
-    kegSel.disabled = true;
-    kegSel.innerHTML = '<option value="">Memuat Kegiatan...</option>';
-    const tahun = _p47ActiveYear();
-    const isIntId = /^\d+$/.test(progId);
-    const url = isIntId
-      ? `/api/simapo/pks-list?type=kegiatan&tahun=${encodeURIComponent(tahun)}&program_id=${encodeURIComponent(progId)}`
-      : `/api/simapo/pks-list?type=kegiatan&program_id=${encodeURIComponent(progId)}`;
-    try {
-      const r = await fetch(url);
-      let list = await r.json().catch(() => []);
-      if (!Array.isArray(list)) list = Array.isArray(list?.data) ? list.data : [];
-      kegSel.innerHTML = '<option value="">-- Pilih Kegiatan --</option>' +
-        list.map((k) => `<option value="${esc(k.id)}" data-kode="${esc(k.kode || '')}">${esc(k.kode)} — ${esc(k.nama)}</option>`).join('');
-      kegSel.disabled = false;
-    } catch {
-      kegSel.innerHTML = '<option value="">Gagal memuat Kegiatan</option>';
-    }
+    const curKegId = String(d.getElementById('p47Kegiatan')?.value || '').trim();
+    const curSubId = String(d.getElementById('p47SubKegSelect')?.value || '').trim();
+    _p47RenderPksOptions({ programId: progId, kegiatanId: curKegId, subKegId: curSubId });
   }
 
-  async function onPermen47KegiatanChange() {
+  function onPermen47KegiatanChange() {
     const kegId = String(d.getElementById('p47Kegiatan')?.value || '').trim();
-    const subSel = d.getElementById('p47SubKegSelect');
-    if (!subSel) return;
-    if (!kegId) {
-      subSel.innerHTML = '<option value="">-- Pilih Kegiatan dahulu --</option>';
-      subSel.disabled = true;
-      return;
-    }
-    subSel.disabled = true;
-    subSel.innerHTML = '<option value="">Memuat Sub Kegiatan...</option>';
-    const tahun = _p47ActiveYear();
-    const isIntId = /^\d+$/.test(kegId);
-    const url = isIntId
-      ? `/api/simapo/pks-list?type=subkegiatan&tahun=${encodeURIComponent(tahun)}&kegiatan_id=${encodeURIComponent(kegId)}`
-      : `/api/simapo/pks-list?type=subkegiatan&kegiatan_id=${encodeURIComponent(kegId)}`;
-    try {
-      const r = await fetch(url);
-      let list = await r.json().catch(() => []);
-      if (!Array.isArray(list)) list = Array.isArray(list?.data) ? list.data : [];
-      _p47SubKegCache = list;
-      subSel.innerHTML = '<option value="">-- Pilih Sub Kegiatan --</option>' +
-        list.map((s) => `<option value="${esc(s.id)}">${esc(s.kode)} — ${esc(s.nama)}</option>`).join('');
-      subSel.disabled = false;
-    } catch {
-      subSel.innerHTML = '<option value="">Gagal memuat Sub Kegiatan</option>';
-    }
+    const foundKeg = _p47PksKegiatan.find((k) => String(k.id) === kegId);
+    const progId = foundKeg ? String(foundKeg.program_id || '') : String(d.getElementById('p47Program')?.value || '').trim();
+    const curSubId = String(d.getElementById('p47SubKegSelect')?.value || '').trim();
+    _p47RenderPksOptions({ programId: progId, kegiatanId: kegId, subKegId: curSubId });
   }
 
   function onPermen47SubKegChange() {
     const subId = String(d.getElementById('p47SubKegSelect')?.value || '').trim();
     const found = _p47SubKegCache.find((s) => String(s.id) === subId);
     if (!found) return;
+    // Otomatis sinkronkan Program & Kegiatan mengikuti Sub Kegiatan terpilih
+    _p47RenderPksOptions({
+      programId: found.program_id || '',
+      kegiatanId: found.kegiatan_id || '',
+      subKegId: found.id,
+    });
     const kodeEl = d.getElementById('p47SubKeg');
     const urEl = d.getElementById('p47SubKegUraian');
     if (kodeEl) kodeEl.value = found.kode || '';
     if (urEl) urEl.value = found.nama || '';
+    // Jika sub kegiatan memiliki kode_rekening dan dropdown rekening belum dipilih, cocokkan otomatis
+    const rekEl = d.getElementById('p47ItemRekening');
+    if (rekEl && !rekEl.value && Array.isArray(found.kode_rekening) && found.kode_rekening.length) {
+      const match = Array.from(rekEl.options).find((o) => found.kode_rekening.includes(o.value));
+      if (match) {
+        rekEl.value = match.value;
+        _p47RefreshSelects();
+      }
+    }
   }
 
   function onPermen47TglChange() {

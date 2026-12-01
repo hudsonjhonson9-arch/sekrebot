@@ -103,7 +103,7 @@ export function createSimapoNativeExtraRouter({ query, withTransaction }) {
   const levels={
     program:{list:`SELECT id,kode,nama FROM "SIMAPO".program ORDER BY kode`,save:`INSERT INTO "SIMAPO".program(kode,nama) VALUES($1,$2) ON CONFLICT(kode) DO UPDATE SET nama=EXCLUDED.nama,updated_at=NOW() RETURNING id`,del:`DELETE FROM "SIMAPO".program WHERE id=$1::uuid RETURNING id`},
     kegiatan:{list:`SELECT k.id,k.kode,k.nama,k.program_id,p.kode program_kode FROM "SIMAPO".kegiatan k JOIN "SIMAPO".program p ON p.id=k.program_id WHERE($1::uuid IS NULL OR k.program_id=$1::uuid) ORDER BY k.kode`,save:`INSERT INTO "SIMAPO".kegiatan(program_id,kode,nama) VALUES($1::uuid,$2,$3) ON CONFLICT(kode) DO UPDATE SET nama=EXCLUDED.nama,program_id=EXCLUDED.program_id,updated_at=NOW() RETURNING id`,del:`DELETE FROM "SIMAPO".kegiatan WHERE id=$1::uuid RETURNING id`},
-    subkegiatan:{list:`SELECT s.id,s.kode,s.nama,s.kegiatan_id,k.kode kegiatan_kode FROM "SIMAPO".subkegiatan s JOIN "SIMAPO".kegiatan k ON k.id=s.kegiatan_id WHERE($1::uuid IS NULL OR s.kegiatan_id=$1::uuid) ORDER BY s.kode`,save:`INSERT INTO "SIMAPO".subkegiatan(kegiatan_id,kode,nama) VALUES($1::uuid,$2,$3) ON CONFLICT(kode) DO UPDATE SET nama=EXCLUDED.nama,kegiatan_id=EXCLUDED.kegiatan_id,updated_at=NOW() RETURNING id`,del:`DELETE FROM "SIMAPO".subkegiatan WHERE id=$1::uuid RETURNING id`}
+    subkegiatan:{list:`SELECT s.id,s.kode,s.nama,s.kegiatan_id,k.kode kegiatan_kode,k.nama kegiatan_nama,p.id program_id,p.kode program_kode,p.nama program_nama FROM "SIMAPO".subkegiatan s JOIN "SIMAPO".kegiatan k ON k.id=s.kegiatan_id JOIN "SIMAPO".program p ON p.id=k.program_id WHERE($1::uuid IS NULL OR s.kegiatan_id=$1::uuid) ORDER BY s.kode`,save:`INSERT INTO "SIMAPO".subkegiatan(kegiatan_id,kode,nama) VALUES($1::uuid,$2,$3) ON CONFLICT(kode) DO UPDATE SET nama=EXCLUDED.nama,kegiatan_id=EXCLUDED.kegiatan_id,updated_at=NOW() RETURNING id`,del:`DELETE FROM "SIMAPO".subkegiatan WHERE id=$1::uuid RETURNING id`}
   };
   r.get('/pks-list',async(req,res)=>{
     const typ=S(req.query.type||'program');
@@ -118,11 +118,11 @@ export function createSimapoNativeExtraRouter({ query, withTransaction }) {
         }
         if(typ==='kegiatan'){
           const pid=parseInt(req.query.program_id,10)||null;
-          const {rows}=await query(`SELECT k.id::text AS id, k.kode, k.nama, k.program_id::text AS program_id, p.kode AS program_kode, k.tahun FROM public.pks_kegiatan k JOIN public.pks_program p ON p.id=k.program_id WHERE k.tahun=$1 AND k.is_active IS NOT FALSE AND ($2::int IS NULL OR k.program_id=$2::int) ORDER BY k.urutan NULLS LAST, k.kode`,[tahun,pid]);
+          const {rows}=await query(`SELECT k.id::text AS id, k.kode, k.nama, k.program_id::text AS program_id, p.kode AS program_kode, p.nama AS program_nama, k.tahun FROM public.pks_kegiatan k JOIN public.pks_program p ON p.id=k.program_id WHERE k.tahun=$1 AND k.is_active IS NOT FALSE AND ($2::int IS NULL OR k.program_id=$2::int) ORDER BY k.urutan NULLS LAST, k.kode`,[tahun,pid]);
           return json(res,rows);
         }
         const kid=parseInt(req.query.kegiatan_id,10)||null;
-        const {rows}=await query(`SELECT s.id::text AS id, s.kode, s.nama, s.kegiatan_id::text AS kegiatan_id, k.kode AS kegiatan_kode, s.tahun, COALESCE(s.pagu,0) AS pagu, COALESCE(s.kode_rekening,ARRAY[]::text[]) AS kode_rekening FROM public.pks_subkegiatan s JOIN public.pks_kegiatan k ON k.id=s.kegiatan_id WHERE s.tahun=$1 AND s.is_active IS NOT FALSE AND ($2::int IS NULL OR s.kegiatan_id=$2::int) ORDER BY s.urutan NULLS LAST, s.kode`,[tahun,kid]);
+        const {rows}=await query(`SELECT s.id::text AS id, s.kode, s.nama, s.kegiatan_id::text AS kegiatan_id, k.kode AS kegiatan_kode, k.nama AS kegiatan_nama, p.id::text AS program_id, p.kode AS program_kode, p.nama AS program_nama, s.tahun, COALESCE(s.pagu,0) AS pagu, COALESCE(s.kode_rekening,ARRAY[]::text[]) AS kode_rekening FROM public.pks_subkegiatan s JOIN public.pks_kegiatan k ON k.id=s.kegiatan_id JOIN public.pks_program p ON p.id=k.program_id WHERE s.tahun=$1 AND s.is_active IS NOT FALSE AND ($2::int IS NULL OR s.kegiatan_id=$2::int) ORDER BY s.urutan NULLS LAST, s.kode`,[tahun,kid]);
         return json(res,rows);
       }catch{return res.status(500).json({ok:false,message:'Gagal memuat PKS tahun berjalan.'});}
     }
