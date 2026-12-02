@@ -108,7 +108,61 @@
       location.replace('login.html?logout=1');
     }
   }
-  window.StitchSession = { clear: clearSession, logout: globalStitchLogout };
+  async function tryTelegramSilentLogin() {
+    try {
+      const twa = window.Telegram && window.Telegram.WebApp;
+      if (twa && typeof twa.ready === 'function') twa.ready();
+      const inTgWebView = !!(twa && twa.platform && twa.platform !== 'unknown');
+      let tgInitData = (twa && twa.initData) || (window.tg && window.tg.initData) || '';
+      if (!tgInitData && inTgWebView) {
+        for (let i = 0; i < 8 && !tgInitData; i++) {
+          await new Promise(function (r) { setTimeout(r, 150); });
+          tgInitData = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || (window.tg && window.tg.initData) || '';
+        }
+      }
+      if (!tgInitData) return false;
+      const r = await origFetch('/api/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ init_data: tgInitData })
+      });
+      const d = await r.json().catch(function () { return {}; });
+      if (!r.ok || !d || !d.session_token || !/^[0-9a-f]{192}$/.test(d.session_token)) return false;
+      const u = d.user || {};
+      const tgCur = (twa && twa.initDataUnsafe && twa.initDataUnsafe.user) || {};
+      const uid = String(u.id || tgCur.id || '');
+      const nip = String(u.nip || '').trim();
+      const role = String(u.role || 'USER').toUpperCase();
+      const nama = String(u.nama || tgCur.first_name || '').trim();
+      const inst = String(u.instansi_id || '').trim();
+      if (uid) window.MY_ID = uid;
+      window.tgUser = Object.assign({}, tgCur, u);
+      if (typeof window.setNativeToken === 'function') window.setNativeToken(d.session_token);
+      if (typeof window.setSession === 'function') {
+        window.setSession(d.session_token, { nip: nip, role: role, instansi_id: inst });
+      }
+      try {
+        localStorage.removeItem('tg_logged_out');
+        localStorage.setItem('_native_token', d.session_token);
+        localStorage.setItem('native_token', d.session_token);
+        localStorage.setItem('_sess_token', d.session_token);
+        if (uid) localStorage.setItem('tg_user_id_v5', uid);
+        localStorage.setItem('tg_user_obj_v5', JSON.stringify(window.tgUser));
+        if (nip) {
+          localStorage.setItem('MY_NIP', nip);
+          localStorage.setItem('stitch_active_nip', nip);
+        }
+        if (role) localStorage.setItem('MY_ROLE', role);
+        if (nama) localStorage.setItem('MY_NAME', nama);
+        if (inst) localStorage.setItem('MY_INSTANSI', inst);
+      } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  window.StitchSession = { clear: clearSession, logout: globalStitchLogout, tryTelegramSilentLogin: tryTelegramSilentLogin };
   if (typeof window.logoutUser !== 'function') window.logoutUser = globalStitchLogout;
 
   let expiredHandled = false;
@@ -116,6 +170,22 @@
     if (expiredHandled) return;
     expiredHandled = true;
     clearSession();
+    // Di Telegram Mini App: perbarui sesi otomatis lewat initData tanpa minta tekan apapun
+    const hasTg = !!((window.Telegram && window.Telegram.WebApp && (window.Telegram.WebApp.initData || (window.Telegram.WebApp.platform && window.Telegram.WebApp.platform !== 'unknown'))) || (window.tg && window.tg.initData));
+    if (hasTg) {
+      tryTelegramSilentLogin().then(function (ok) {
+        if (ok) {
+          location.reload();
+          return;
+        }
+        fallbackExpiredUI();
+      });
+      return;
+    }
+    fallbackExpiredUI();
+  }
+
+  function fallbackExpiredUI() {
     const ov = document.getElementById('authOverlay');
     if (ov) {                       // index.html: tampilkan modal login lagi
       ov.style.display = 'flex';

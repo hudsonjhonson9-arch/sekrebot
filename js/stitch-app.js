@@ -333,6 +333,10 @@
       } catch (_) {}
       bindAdminSettingToggles();
       initClock();
+      try {
+        window.Telegram?.WebApp?.ready?.();
+        window.Telegram?.WebApp?.expand?.();
+      } catch (_) {}
       const inTgWebView = !!(window.Telegram?.WebApp?.platform && window.Telegram.WebApp.platform !== 'unknown');
       let tgInitData = window.Telegram?.WebApp?.initData || window.tg?.initData || '';
       if (!tgInitData && inTgWebView) {
@@ -344,6 +348,8 @@
       const isTgMiniApp = Boolean(inTgWebView || tgInitData);
       if (isTgMiniApp) {
         try { localStorage.removeItem('tg_logged_out'); } catch (_) {}
+        const ovInit = document.getElementById('authOverlay');
+        if (ovInit && tgInitData) ovInit.style.display = 'none';
         const hideTgLogoutButtons = () => {
           document.querySelectorAll('button[onclick*="logoutUser"], #stitchSidebarLogoutBtn, button[title="Keluar Akun"]').forEach((b) => {
             b.style.display = 'none';
@@ -354,17 +360,17 @@
       }
       let isTgLoggedOut = false;
       try { isTgLoggedOut = !isTgMiniApp && localStorage.getItem('tg_logged_out') === '1'; } catch (_) {}
-      const hasLocalToken = !!(
-        (typeof getNativeToken === 'function' ? getNativeToken() : null) ||
+      const localToken = String(
+        (typeof getNativeToken === 'function' ? getNativeToken() : '') ||
         localStorage.getItem('_native_token') ||
         localStorage.getItem('native_token') ||
-        localStorage.getItem('_sess_token')
-      );
+        localStorage.getItem('_sess_token') || ''
+      ).trim();
+      const hasLocalToken = /^[0-9a-f]{192}$/.test(localToken);
       const hasLocalNip = !!(localStorage.getItem('stitch_active_nip') || localStorage.getItem('MY_NIP') || (window._session && window._session.nip));
 
-      // Di Telegram Mini App: bila belum ada token ATAU belum ada NIP (mis. sesi lama tanpa NIP)
-      // dan belum logout eksplisit, langsung tukar initData (ID Telegram) ke /api/auth/session
-      // SEBELUM menampilkan modal NIP.
+      // Di Telegram Mini App: selalu langsung tukar initData ke /api/auth/session tanpa tekan apapun
+      // saat token belum ada, format tidak valid, atau NIP belum tersimpan.
       if ((!hasLocalToken || !hasLocalNip) && !isTgLoggedOut && tgInitData) {
         try {
           const base = (typeof API_BASE !== 'undefined' && API_BASE) ? API_BASE : '';
