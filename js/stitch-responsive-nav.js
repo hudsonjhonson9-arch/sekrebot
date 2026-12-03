@@ -514,27 +514,53 @@
       const bellDot = bellBtn.querySelector('span.bg-error, span.bg-rose-500');
       const activeNip = (localStorage.getItem('stitch_active_nip') || localStorage.getItem('MY_NIP') || '').trim();
       let cachedNotifs = [];
-      if (activeNip) {
-        fetch('/api/stitch/notifications?nip=' + encodeURIComponent(activeNip))
+      let cachedUnread = 0;
+
+      const refreshDesktopNotifs = () => {
+        if (!activeNip && !localStorage.getItem('_native_token') && !localStorage.getItem('native_token')) {
+          if (bellDot) bellDot.style.display = 'none';
+          return Promise.resolve();
+        }
+        const qs = activeNip ? ('?nip=' + encodeURIComponent(activeNip)) : '';
+        return fetch('/api/stitch/notifications' + qs)
           .then((r) => (r.ok ? r.json() : null))
           .then((json) => {
             cachedNotifs = Array.isArray(json?.data) ? json.data : [];
-            if (bellDot) bellDot.style.display = cachedNotifs.length > 0 ? '' : 'none';
+            cachedUnread = typeof json?.unread_count === 'number'
+              ? json.unread_count
+              : cachedNotifs.filter((n) => n.is_read === false || n.is_read === null).length;
+            if (bellDot) bellDot.style.display = cachedUnread > 0 ? '' : 'none';
           })
           .catch(() => {
             if (bellDot) bellDot.style.display = 'none';
           });
-      } else if (bellDot) {
-        bellDot.style.display = 'none';
-      }
-      bellBtn.addEventListener('click', (ev) => {
+      };
+
+      refreshDesktopNotifs();
+      window.addEventListener('stitch:notif-count', (ev) => {
+        const c = Number(ev?.detail?.unreadCount || 0);
+        cachedUnread = c;
+        if (bellDot) bellDot.style.display = c > 0 ? '' : 'none';
+      });
+      window.addEventListener('stitch:admin-notif', () => {
+        refreshDesktopNotifs();
+      });
+
+      bellBtn.addEventListener('click', async (ev) => {
         ev.stopPropagation();
         const existing = document.getElementById('stitchHeaderNotifPopover');
         if (existing) { existing.remove(); return; }
+        await refreshDesktopNotifs();
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const adminNotif = window.StitchAdminNotif || null;
+        const isAdmin = adminNotif && typeof adminNotif.isAdmin === 'function' ? adminNotif.isAdmin() : false;
+        const permState = adminNotif && typeof adminNotif.getBrowserPermissionState === 'function'
+          ? adminNotif.getBrowserPermissionState()
+          : 'unsupported';
+
         const pop = document.createElement('div');
         pop.id = 'stitchHeaderNotifPopover';
-        pop.className = 'fixed z-[98] w-[340px] max-w-[calc(100vw-24px)] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl overflow-hidden flex flex-col';
+        pop.className = 'fixed z-[98] w-[360px] max-w-[calc(100vw-24px)] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl overflow-hidden flex flex-col';
         pop.innerHTML = `
           <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
@@ -542,25 +568,45 @@
                 <span class="material-symbols-outlined text-[16px]">notifications</span>
               </span>
               <span class="text-xs font-extrabold text-slate-900 dark:text-white">Pemberitahuan</span>
-              ${cachedNotifs.length ? `<span class="px-1.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-[#2563eb] text-[10px] font-mono font-bold">${cachedNotifs.length}</span>` : ''}
+              ${cachedUnread > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-mono font-bold tabular-nums">${cachedUnread}</span>` : ''}
             </div>
-            <button type="button" data-close-notif class="w-7 h-7 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center cursor-pointer">
-              <span class="material-symbols-outlined text-[16px]">close</span>
-            </button>
+            <div class="flex items-center gap-1">
+              ${cachedUnread > 0 ? '<button type="button" data-mark-all-read class="px-2 py-1 rounded-lg text-[11px] font-bold text-[#2563eb] hover:bg-blue-50 dark:hover:bg-blue-950/50 cursor-pointer">Tandai Dibaca</button>' : ''}
+              <button type="button" data-close-notif class="w-7 h-7 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            </div>
           </div>
+          ${isAdmin && permState === 'default' ? `
+            <div class="px-3 py-2.5 bg-blue-50/80 dark:bg-blue-950/40 border-b border-blue-100 dark:border-blue-900/60 flex items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold text-slate-700 dark:text-slate-200">Notifikasi browser untuk izin pegawai</span>
+              <button type="button" data-browser-notif-btn class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex-shrink-0 cursor-pointer">Aktifkan</button>
+            </div>
+          ` : ''}
           <div class="p-3 flex flex-col gap-2 max-h-80 overflow-y-auto">
             ${cachedNotifs.length
-              ? cachedNotifs.slice(0, 15).map((n) => `
-                  <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70">
-                    <div class="text-xs font-bold text-slate-900 dark:text-white">${esc(n.title || n.judul || 'Notifikasi')}</div>
+              ? cachedNotifs.slice(0, 15).map((n) => {
+                  const isUnread = n.is_read === false || n.is_read === null;
+                  const isIzinPending = String(n.type || '').toLowerCase() === 'izin_pending';
+                  const tone = isUnread
+                    ? 'bg-blue-50/60 dark:bg-blue-950/35 border-blue-200/80 dark:border-blue-800/70'
+                    : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200/70 dark:border-slate-700/70';
+                  return `
+                  <div class="p-3 rounded-xl ${tone} border">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="text-xs font-bold text-slate-900 dark:text-white">${esc(n.title || n.judul || 'Notifikasi')}</div>
+                      ${isUnread ? '<span class="w-2 h-2 rounded-full bg-blue-600 mt-1 flex-shrink-0"></span>' : ''}
+                    </div>
                     <div class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">${esc(n.message || n.pesan || '-')}</div>
-                  </div>`).join('')
+                    ${isIzinPending ? `<div class="mt-2 flex justify-end"><button type="button" data-review-izin="${esc(String(n.id ?? ''))}" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer">Tinjau Izin</button></div>` : ''}
+                  </div>`;
+                }).join('')
               : '<div class="py-8 text-center text-xs text-slate-400">Belum ada pemberitahuan baru saat ini.</div>'}
           </div>
         `;
         document.body.appendChild(pop);
         const rect = bellBtn.getBoundingClientRect();
-        const popW = pop.getBoundingClientRect().width || 340;
+        const popW = pop.getBoundingClientRect().width || 360;
         let left = rect.right - popW;
         if (left < 12) left = 12;
         pop.style.left = `${left}px`;
@@ -573,6 +619,37 @@
           }
         };
         pop.querySelector('[data-close-notif]')?.addEventListener('click', () => closePop(null));
+        pop.querySelector('[data-browser-notif-btn]')?.addEventListener('click', () => {
+          if (adminNotif && typeof adminNotif.requestBrowserPermission === 'function') {
+            adminNotif.requestBrowserPermission();
+          }
+        });
+        pop.querySelector('[data-mark-all-read]')?.addEventListener('click', async () => {
+          if (adminNotif && typeof adminNotif.markNotifRead === 'function') {
+            await adminNotif.markNotifRead(null);
+          } else {
+            await fetch('/api/stitch/notifications/read', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: '{}',
+            }).catch(() => {});
+          }
+          cachedUnread = 0;
+          if (bellDot) bellDot.style.display = 'none';
+          closePop(null);
+        });
+        pop.querySelectorAll('[data-review-izin]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const nid = btn.getAttribute('data-review-izin') || '';
+            if (adminNotif && nid) adminNotif.markNotifRead(nid);
+            closePop(null);
+            if (adminNotif && typeof adminNotif.navigateToAdminIzin === 'function') {
+              adminNotif.navigateToAdminIzin();
+            } else {
+              location.href = 'admin.html#izin';
+            }
+          });
+        });
         setTimeout(() => document.addEventListener('click', closePop), 0);
       });
     }

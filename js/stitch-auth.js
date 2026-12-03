@@ -340,8 +340,17 @@
   // Muat bottom-nav responsif untuk halaman desktop bersidebar di layar kecil (<1024px)
   if (needsLogin) {
     const s = document.createElement('script');
-    s.src = 'js/stitch-responsive-nav.js?v=20261201';
+    s.src = 'js/stitch-responsive-nav.js?v=20261203';
     s.defer = true;
     (document.head || document.documentElement).appendChild(s);
+  }
+
+  // Muat layanan notifikasi langsung admin (in-app real-time + Browser Notification API)
+  const enableLiveNotif = needsLogin || page === 'index.html' || page === '';
+  if (enableLiveNotif) {
+    const ns = document.createElement('script');
+    ns.src = 'js/stitch-admin-notif.js?v=20261203';
+    ns.defer = true;
+    (document.head || document.documentElement).appendChild(ns);
   }
 })();

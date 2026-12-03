@@ -26,6 +26,7 @@ import { createAbsenRolesRouter } from './absen-roles.js';
 import { initAbsenRolesTable } from './absen-roles-db.js';
 import { ABSEN_ROLES, SIMAPO_ROLES, createRequireRole } from './auth.js';
 import { createStitchApiRouter } from './stitch-api.js';
+import { createAdminNotificationHub } from './admin-notifications.js';
 
 const GZIP_MIN_BYTES = 1024;
 const COMPRESSIBLE_CT_RE = /^text\/|application\/(json|javascript|ecmascript|xml)|[+-]json\b|[+-]xml\b|image\/svg\+xml/i;
@@ -75,6 +76,7 @@ function gzipCompression() {
       if (res.headersSent || res.getHeader('content-encoding')) return false;
       if (res.statusCode === 204 || res.statusCode === 304) return false;
       const ct = String(res.getHeader('content-type') || '');
+      if (/^text\/event-stream/i.test(ct)) return false;
       return COMPRESSIBLE_CT_RE.test(ct);
     };
 
@@ -366,10 +368,13 @@ export function createApp() {
     sendTelegram,
     sendWA,
   });
+  const adminNotifications = createAdminNotificationHub({ query });
+  app.locals.adminNotifications = adminNotifications;
   app.use('/api/stitch', requireRole(ABSEN_ROLES), createStitchApiRouter({
     query,
     sendTelegram,
     notifyKeterangan,
+    adminNotifications,
   }));
   // Jadwal cron pengganti workflow n8n "Notif Absensi". Hanya di-start saat server
   // jadi entrypoint (blok isMain), tidak saat test meng-import createApp. Reminder
@@ -382,7 +387,7 @@ export function createApp() {
     sendTelegram,
     sendWhatsApp,
   });
-  app.use('/api', requireRole(ABSEN_ROLES), createAttendanceDataRouter({ query, withTransaction, notify: notifyKeterangan, gasUpsert }));
+  app.use('/api', requireRole(ABSEN_ROLES), createAttendanceDataRouter({ query, withTransaction, notify: notifyKeterangan, adminNotifications, gasUpsert }));
   app.use('/api', requireRole(ABSEN_ROLES), createOvertimeRouter({ query }));
   app.use('/api', requireRole(ABSEN_ROLES), createNotifyRouter());
   // Fase 1: seluruh master/core absensi dipindahkan dari webhook n8n ke Express.
@@ -513,6 +518,7 @@ if (isMain) {
       // jadi jangan bergantung pada callback itu — drop koneksi, lalu keluar tanpa syarat.
       app.locals.scheduler.stop();
       app.locals.openwaWatchdog.stop();
+      app.locals.adminNotifications?.closeAll();
       clearInterval(devTrackTimer);
       server.close();
       server.closeAllConnections?.();

@@ -8,6 +8,7 @@ import { formatAbsenMessage } from './absen.js';
 import { analisisRiwayatLokasi } from './absen-validate.js';
 import { mountStitchRekapRoutes } from './stitch-api-rekap.js';
 import { mountStitchAsetArsipRoutes } from './stitch-api-aset-arsip.js';
+import { createAdminNotificationHub } from './admin-notifications.js';
 
 // query di-inject supaya test bisa stub tanpa DB (pola sama dengan media.js /
 // simapo.js). Tanpa argumen tetap memakai pool asli — caller produksi tidak berubah.
@@ -15,6 +16,7 @@ export function createStitchApiRouter(deps = {}) {
   const query = deps.query || defaultQuery;
   const sendTelegram = deps.sendTelegram || null;
   const notifyKeterangan = deps.notifyKeterangan || null;
+  const adminNotifications = deps.adminNotifications || createAdminNotificationHub({ query });
   const router = express.Router();
 
   // req.user diisi requireRole di index.js. Admin = role MEDIA_ROLES atau is_admin.
@@ -774,14 +776,29 @@ export function createStitchApiRouter(deps = {}) {
         });
       }
 
+      const startD = new Date(`${tglMulai}T00:00:00Z`);
+      const endD = new Date(`${tglSelesai}T00:00:00Z`);
+      const durasi = (!Number.isNaN(startD.getTime()) && !Number.isNaN(endD.getTime()) && endD >= startD)
+        ? Math.round((endD - startD) / 86400000) + 1
+        : 1;
+      const tglRange = (tglMulai === tglSelesai) ? tglMulai : `${tglMulai} s.d. ${tglSelesai}`;
+
+      // Kirim notifikasi langsung ke admin (in-app DB + SSE real-time) khusus IZIN (PENDING)
+      if (statusVal === 'PENDING' && adminNotifications) {
+        adminNotifications.notifyIzinPending({
+          idKet,
+          nama: u.username,
+          nip: u.NIP,
+          jabatan: u.Jabatan || '',
+          ket: keterangan,
+          tglRange,
+          durasi,
+          instansi_id: u.instansi_id || 'bapperida',
+        }).catch((e) => console.warn('[stitch-api] notif admin in-app dilewati:', e?.message || e));
+      }
+
       // Kirim notifikasi ke WhatsApp grup + Telegram (pola D:\Code\absensi server/keterangan-notify.js)
       if (notifyKeterangan) {
-        const startD = new Date(`${tglMulai}T00:00:00Z`);
-        const endD = new Date(`${tglSelesai}T00:00:00Z`);
-        const durasi = (!Number.isNaN(startD.getTime()) && !Number.isNaN(endD.getTime()) && endD >= startD)
-          ? Math.round((endD - startD) / 86400000) + 1
-          : 1;
-        const tglRange = (tglMulai === tglSelesai) ? tglMulai : `${tglMulai} s.d. ${tglSelesai}`;
         const buktiMime = String(b.bukti_mime || 'image/jpeg');
         const media = b.bukti_base64 ? { base64: String(b.bukti_base64), mime: buktiMime, filename: `bukti-${nip}-${tglMulai}.jpg` } : null;
         const empObj = { id: u.id, username: u.username, nip: u.NIP, jabatan: u.Jabatan || '', instansi_id: u.instansi_id || 'bapperida' };
@@ -832,6 +849,15 @@ export function createStitchApiRouter(deps = {}) {
           jam: row.Jam || '-',
           ket: row.Ket || '',
           requestId: row.request_id || idKet,
+        });
+      }
+      if (adminNotifications && row) {
+        adminNotifications.notifyIzinResolved({
+          idKet,
+          status,
+          nama: row.Nama || '-',
+          nip: row.NIP || '',
+          instansi_id: row.instansi_id || 'bapperida',
         });
       }
       if (notifyKeterangan && row) {
@@ -945,25 +971,66 @@ export function createStitchApiRouter(deps = {}) {
     }
   });
 
-  // 8. NOTIFICATIONS (Connected to table notifications)
+  // 8. NOTIFICATIONS (Connected to table notifications + SSE real-time stream)
+  router.get('/notifications/stream', requireAdmin, (req, res) => {
+    adminNotifications.subscribe(req, res);
+  });
+
   router.get('/notifications', async (req, res) => {
     try {
-      const nip = String(req.query.nip || '').trim();
+      const reqNip = String(req.query.nip || '').trim();
+      const sessionNip = String(req.user?.nip || '').trim();
+      const sessionId = String(req.user?.id || '').trim();
+      const targetNip = (reqNip && isSelfOrAdmin(req, reqNip)) ? reqNip : sessionNip;
+      const targets = [targetNip, sessionId].filter(Boolean);
+
       let sql = `
         SELECT id, user_id, title, message, type, is_read, created_at
         FROM notifications
       `;
       const params = [];
-      if (nip) {
-        sql += ` WHERE user_id = $1 OR user_id = 'all'`;
-        params.push(nip);
+      if (targets.length > 0) {
+        sql += ` WHERE user_id = ANY($1::text[]) OR user_id = 'all'`;
+        params.push(Array.from(new Set(targets)));
       }
-      sql += ` ORDER BY created_at DESC LIMIT 15`;
-      const rows = (await query(sql, params)).rows;
-      return res.json({ ok: true, data: rows });
+      sql += ` ORDER BY created_at DESC LIMIT 25`;
+      const rows = (await query(sql, params)).rows || [];
+      const unreadCount = rows.filter((r) => r.is_read === false || r.is_read === null).length;
+      return res.json({ ok: true, data: rows, unread_count: unreadCount });
     } catch (err) {
       console.error('[stitch-api] notifications error:', err);
       return res.status(500).json({ ok: false, message: 'Gagal memuat notifikasi: ' + err.message });
+    }
+  });
+
+  router.post('/notifications/read', async (req, res) => {
+    try {
+      const b = req.body || {};
+      const sessionNip = String(req.user?.nip || '').trim();
+      const sessionId = String(req.user?.id || '').trim();
+      const targets = Array.from(new Set([sessionNip, sessionId].filter(Boolean)));
+      if (!targets.length) {
+        return res.json({ ok: true, updated: 0 });
+      }
+      const singleId = b.id != null && String(b.id).trim() !== '' ? String(b.id).trim() : '';
+      let r;
+      if (singleId) {
+        r = await query(
+          `UPDATE notifications SET is_read = true
+           WHERE id::text = $1 AND (user_id = ANY($2::text[]) OR user_id = 'all')`,
+          [singleId, targets],
+        );
+      } else {
+        r = await query(
+          `UPDATE notifications SET is_read = true
+           WHERE (user_id = ANY($1::text[]) OR user_id = 'all') AND COALESCE(is_read, false) = false`,
+          [targets],
+        );
+      }
+      return res.json({ ok: true, updated: Number(r?.rowCount || 0) });
+    } catch (err) {
+      console.error('[stitch-api] notifications read error:', err);
+      return res.status(500).json({ ok: false, message: 'Gagal menandai notifikasi dibaca: ' + err.message });
     }
   });
 

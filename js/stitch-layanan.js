@@ -1228,31 +1228,72 @@
 
         openNotificationDrawer();
 
-        const res = await fetch(`/api/stitch/notifications?nip=${nip}`);
+        const res = await fetch(`/api/stitch/notifications?nip=${encodeURIComponent(nip)}`);
         const json = await res.json();
-        
-        const notifList = (json.data && json.data.length) ? json.data : [
-          { title: 'Sistem Terhubung', message: 'Database PostgreSQL aktif dan sinkron dengan server daerah BAPPERIDA.', created_at: new Date().toISOString() }
+        const rows = Array.isArray(json?.data) ? json.data : [];
+        const unreadCount = typeof json?.unread_count === 'number'
+          ? json.unread_count
+          : rows.filter(r => r.is_read === false || r.is_read === null).length;
+        const badge = document.getElementById('headerNotifBadge');
+        if (badge) badge.classList.toggle('hidden', unreadCount === 0);
+
+        const notifList = rows.length ? rows : [
+          { title: 'Sistem Terhubung', message: 'Database PostgreSQL aktif dan sinkron dengan server daerah BAPPERIDA.', created_at: new Date().toISOString(), is_read: true }
         ];
 
         renderNotificationDrawerItems(notifList);
       } catch (err) {
         const contentEl = document.getElementById('drawerNotifContent');
         if (contentEl) {
+          const escMsg = String(err?.message || 'Terjadi kesalahan').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
           contentEl.innerHTML = `
             <div class="p-6 text-center text-xs text-rose-500">
-              Gagal memuat pemberitahuan: ${err.message}
+              Gagal memuat pemberitahuan: ${escMsg}
             </div>
           `;
         }
       }
     }
 
+    function openAdminIzinFromNotif(notifId) {
+      if (window.StitchAdminNotif && notifId != null && String(notifId).trim() !== '') {
+        window.StitchAdminNotif.markNotifRead(notifId);
+      }
+      closeNotificationDrawer();
+      if (window.StitchAdminNotif && typeof window.StitchAdminNotif.navigateToAdminIzin === 'function') {
+        window.StitchAdminNotif.navigateToAdminIzin();
+      } else if (typeof switchMainView === 'function') {
+        switchMainView('admin-izin');
+      }
+    }
+
     function renderNotificationDrawerItems(items) {
       const contentEl = document.getElementById('drawerNotifContent');
       if (!contentEl) return;
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const adminNotif = window.StitchAdminNotif || null;
+      const isAdmin = adminNotif && typeof adminNotif.isAdmin === 'function' ? adminNotif.isAdmin() : false;
+      const permState = adminNotif && typeof adminNotif.getBrowserPermissionState === 'function'
+        ? adminNotif.getBrowserPermissionState()
+        : 'unsupported';
+
+      let permBanner = '';
+      if (isAdmin && permState === 'default') {
+        permBanner = `
+          <div class="p-3 rounded-2xl bg-blue-50/90 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-800/70 flex items-center justify-between gap-2.5">
+            <div class="min-w-0">
+              <p class="text-[11px] font-bold text-slate-900 dark:text-white">Notifikasi Browser Admin</p>
+              <p class="text-[10px] text-slate-600 dark:text-slate-300 leading-snug">Aktifkan agar pengajuan izin pegawai muncul langsung di layar perangkat.</p>
+            </div>
+            <button type="button" data-browser-notif-btn onclick="window.StitchAdminNotif && window.StitchAdminNotif.requestBrowserPermission()" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex-shrink-0 cursor-pointer transition-colors">
+              Aktifkan Notif Browser
+            </button>
+          </div>
+        `;
+      }
+
       if (!items || items.length === 0) {
-        contentEl.innerHTML = `
+        contentEl.innerHTML = permBanner + `
           <div class="py-12 px-4 flex flex-col items-center justify-center text-center text-slate-400">
             <span class="material-symbols-outlined text-[36px] text-slate-300 dark:text-slate-600 mb-2">notifications_off</span>
             <p class="text-xs font-semibold text-slate-600 dark:text-slate-300">Belum Ada Pemberitahuan</p>
@@ -1262,12 +1303,17 @@
         return;
       }
 
-      contentEl.innerHTML = items.map(n => {
+      contentEl.innerHTML = permBanner + items.map(n => {
         const dateStr = n.created_at ? new Date(n.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Hari Ini';
+        const isUnread = n.is_read === false || n.is_read === null;
+        const isIzinPending = String(n.type || '').toLowerCase() === 'izin_pending';
         let iconName = 'notifications';
         let iconBg = 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400';
         const titleLower = (n.title || '').toLowerCase();
-        if (titleLower.includes('disetujui') || titleLower.includes('acc')) {
+        if (isIzinPending) {
+          iconName = 'assignment_late';
+          iconBg = 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400';
+        } else if (titleLower.includes('disetujui') || titleLower.includes('acc')) {
           iconName = 'check_circle';
           iconBg = 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400';
         } else if (titleLower.includes('verifikasi') || titleLower.includes('menunggu')) {
@@ -1278,17 +1324,26 @@
           iconBg = 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400';
         }
 
+        const cardTone = isUnread
+          ? 'bg-blue-50/50 dark:bg-blue-950/30 border-blue-200/80 dark:border-blue-800/70'
+          : 'bg-slate-50/80 dark:bg-slate-800/80 border-slate-100 dark:border-slate-800';
+        const notifIdAttr = n.id != null ? esc(String(n.id)) : '';
+        const actionBtn = isIzinPending
+          ? `<div class="mt-2 flex justify-end"><button type="button" onclick="openAdminIzinFromNotif('${notifIdAttr}')" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer transition-colors">Tinjau Izin</button></div>`
+          : '';
+
         return `
-          <div class="p-3.5 rounded-2xl bg-slate-50/80 dark:bg-slate-800/80 border border-slate-100 dark:border-slate-800 flex gap-3 transition-all hover:bg-white dark:hover:bg-slate-800 shadow-2xs">
+          <div class="p-3.5 rounded-2xl ${cardTone} border flex gap-3 transition-all hover:bg-white dark:hover:bg-slate-800 shadow-2xs">
             <div class="w-9 h-9 rounded-xl ${iconBg} flex items-center justify-center flex-shrink-0">
               <span class="material-symbols-outlined text-[18px]">${iconName}</span>
             </div>
             <div class="flex-1 min-w-0">
               <div class="flex items-start justify-between gap-2 mb-1">
-                <h4 class="font-bold text-xs text-slate-900 dark:text-white truncate">${n.title}</h4>
-                <span class="text-[10px] text-slate-400 font-mono flex-shrink-0">${dateStr}</span>
+                <h4 class="font-bold text-xs text-slate-900 dark:text-white truncate">${esc(n.title || 'Notifikasi')}</h4>
+                <span class="text-[10px] text-slate-400 font-mono flex-shrink-0">${esc(dateStr)}</span>
               </div>
-              <p class="text-slate-600 dark:text-slate-300 text-[11px] leading-relaxed">${n.message}</p>
+              <p class="text-slate-600 dark:text-slate-300 text-[11px] leading-relaxed">${esc(n.message || '-')}</p>
+              ${actionBtn}
             </div>
           </div>
         `;

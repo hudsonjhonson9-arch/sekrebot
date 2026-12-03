@@ -2341,6 +2341,15 @@
     function markAllNotificationsRead() {
       const badge = document.getElementById('headerNotifBadge');
       if (badge) badge.classList.add('hidden');
+      if (window.StitchAdminNotif && typeof window.StitchAdminNotif.markNotifRead === 'function') {
+        window.StitchAdminNotif.markNotifRead(null);
+      } else {
+        fetch('/api/stitch/notifications/read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        }).catch(() => {});
+      }
       showDynamicIsland({ type: 'info', title: 'Notifikasi Ditandai', message: 'Semua pemberitahuan ditandai telah dibaca.' });
       closeNotificationDrawer();
     }
