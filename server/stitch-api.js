@@ -292,7 +292,7 @@ export function createStitchApiRouter(deps = {}) {
 
       const instansiId = u.instansi_id || 'bapperida';
 
-      if (!['MASUK', 'PULANG', 'PULANG LUAR', 'LEMBUR', 'MASUK LEMBUR', 'PULANG LEMBUR'].includes(jenis)) return res.status(400).json({ ok: false, message: 'Jenis presensi tidak valid.' });
+      if (!['AUTO', 'MASUK', 'PULANG', 'PULANG LUAR', 'LEMBUR', 'MASUK LEMBUR', 'PULANG LEMBUR'].includes(jenis)) return res.status(400).json({ ok: false, message: 'Jenis presensi tidak valid.' });
 
       const rawReqId = String(b.request_id || '').trim();
       const clientRequestId = /^[a-zA-Z0-9._:-]{8,120}$/.test(rawReqId) ? rawReqId : '';
@@ -332,6 +332,11 @@ export function createStitchApiRouter(deps = {}) {
       const hasLemburMasuk = todays.some(j => j === 'MASUK LEMBUR' || j === 'LEMBUR');
       const hasLemburPulang = todays.some(j => j === 'PULANG LEMBUR');
       let reqJenis = jenis;
+      if (reqJenis === 'AUTO') {
+        if (!hasMasuk) reqJenis = 'MASUK';
+        else if (!hasPulang) reqJenis = 'PULANG';
+        else return res.status(409).json({ ok: false, message: 'Anda sudah presensi masuk dan pulang hari ini.' });
+      }
       if (reqJenis === 'LEMBUR') {
         reqJenis = hasLemburMasuk ? 'PULANG LEMBUR' : 'MASUK LEMBUR';
       }

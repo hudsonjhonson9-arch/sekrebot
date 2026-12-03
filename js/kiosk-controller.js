@@ -221,27 +221,43 @@
   function renderFeedItem(log) {
     const nama = log.Nama || log.nama || 'Aparatur';
     const nip = log.NIP || log.nip || '-';
-    const jam = log.Jam || log.jam || '--:--';
-    const jenis = String(log['Jenis Absen'] || log.jenis || 'MASUK').toUpperCase();
-    const isMasuk = jenis.includes('MASUK') || jenis === 'TERLAMBAT';
+    const jam = String(log.Jam || log.jam || '--:--').slice(0, 5);
+    const jenisRaw = String(log['Jenis Absen'] || log.jenis || 'MASUK').trim();
+    const jenisUp = jenisRaw.toUpperCase();
+    const isMasuk = !jenisUp.includes('PULANG') && (jenisUp.includes('MASUK') || jenisUp === 'TERLAMBAT');
+    const isLuar = jenisUp.includes('LUAR JAM');
+    const isLembur = jenisUp.includes('LEMBUR');
+    const badgeLabel = isLembur
+      ? (jenisUp.includes('PULANG') ? 'Plg Lembur' : 'Msk Lembur')
+      : isLuar
+        ? (isMasuk ? 'Luar Jam Msk' : 'Luar Jam Plg')
+        : (isMasuk ? 'Masuk' : 'Pulang');
+    const badgeCls = isLembur
+      ? 'bg-indigo-100 text-indigo-700'
+      : isLuar
+        ? 'bg-amber-100 text-amber-800'
+        : isMasuk
+          ? 'bg-secondary-container text-on-secondary-container'
+          : 'bg-primary-fixed text-primary';
+    const avatarCls = isLembur ? 'bg-indigo-600' : isLuar ? 'bg-amber-600' : isMasuk ? 'bg-blue-600' : 'bg-emerald-600';
     const ini = nama.split(/\s+/).filter(p => !p.includes('.')).slice(0, 2).map(p => p[0]).join('').toUpperCase() || 'A';
 
     return `
-      <div class="p-space-sm rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors flex items-center justify-between gap-space-sm">
-        <div class="flex items-center gap-space-sm min-w-0">
-          <div class="w-11 h-11 rounded-lg ${isMasuk ? 'bg-blue-600' : 'bg-emerald-600'} text-white font-bold flex items-center justify-center flex-shrink-0 text-sm">${esc(ini)}</div>
+      <div class="p-2.5 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-lg ${avatarCls} text-white font-bold flex items-center justify-center flex-shrink-0 text-xs">${esc(ini)}</div>
           <div class="flex flex-col min-w-0">
-            <span class="font-title-md text-title-md font-bold text-on-surface truncate">${esc(nama)}</span>
-            <span class="font-body-sm text-body-sm text-on-surface-variant font-mono truncate">${esc(nip)}</span>
+            <span class="text-[13px] font-bold text-on-surface leading-tight truncate">${esc(nama)}</span>
+            <span class="text-[11px] text-on-surface-variant font-mono leading-tight truncate">${esc(nip)}</span>
             <div class="flex items-center gap-1 text-secondary mt-0.5">
-              <span class="material-symbols-outlined text-[14px]">verified</span>
-              <span class="font-label-sm text-label-sm font-medium">${esc(log.Lokasi || 'Tercatat di PostgreSQL')}</span>
+              <span class="material-symbols-outlined text-[13px]">verified</span>
+              <span class="text-[10.5px] font-medium truncate">${esc(log.Lokasi || 'Tercatat di PostgreSQL')}</span>
             </div>
           </div>
         </div>
-        <div class="flex flex-col items-end flex-shrink-0">
-          <span class="font-label-md text-label-md font-bold text-on-surface font-mono tabular-nums">${esc(jam)}</span>
-          <span class="font-label-sm text-label-sm px-1.5 py-0.5 rounded ${isMasuk ? 'bg-secondary-container text-on-secondary-container' : 'bg-primary-fixed text-primary'} font-semibold">${isMasuk ? 'Masuk' : 'Pulang'}</span>
+        <div class="flex flex-col items-end flex-shrink-0 gap-0.5">
+          <span class="text-xs font-bold text-on-surface font-mono tabular-nums">${esc(jam)}</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded ${badgeCls} font-semibold whitespace-nowrap">${esc(badgeLabel)}</span>
         </div>
       </div>
     `;
@@ -307,10 +323,10 @@
       }
 
       const logs = json.recentLogs || [];
-      const feedContainer = document.getElementById('kioskFeedList') || document.querySelector('.max-h-\\[460px\\]');
+      const feedContainer = document.getElementById('kioskFeedList') || document.querySelector('.kiosk-feed-scroll');
       if (feedContainer) {
         feedContainer.innerHTML = logs.length
-          ? logs.slice(0, 12).map(renderFeedItem).join('')
+          ? logs.slice(0, 50).map(renderFeedItem).join('')
           : renderEmptyFeed();
       }
 
@@ -391,7 +407,253 @@
     }
   }
 
-  async function submitKioskAttendance(jenis, nipOverride) {
+  /* ── FACE RECOGNITION OTOMATIS (Human.js 1:N, identik dengan Meja Absen) ── */
+  const HUMAN_CDN = 'https://cdn.jsdelivr.net/npm/@vladmandic/human@3.2.1/dist/human.js';
+  const HUMAN_MODELS = 'https://cdn.jsdelivr.net/npm/@vladmandic/human@3.2.1/models/';
+  let _kioskHuman = null;
+  let _kioskFaces = []; // [{ id, nip, nama, descriptor }]
+  let _kioskThreshold = 0.55;
+  let _kioskFaceBusy = false;
+  let _kioskSubmitting = false;
+  let _kioskLastHit = { nip: '', count: 0 };
+  const _kioskCooldown = new Map(); // nip -> timestamp ms
+  const KIOSK_COOLDOWN_MS = 15000;
+
+  function setFaceUiStatus(text, icon = 'face_retouching_natural', spin = false) {
+    const ic = document.getElementById('kioskFaceStatusIcon');
+    const tx = document.getElementById('kioskFaceStatusText');
+    if (ic) {
+      ic.textContent = icon;
+      ic.classList.toggle('animate-spin', Boolean(spin));
+    }
+    if (tx) tx.textContent = text;
+  }
+
+  function setFaceBadge(text, ok = true) {
+    const el = document.getElementById('kioskFaceBadge');
+    const ic = document.getElementById('kioskFaceBadgeIcon');
+    if (el) el.textContent = text;
+    if (ic) ic.textContent = ok ? 'check_circle' : 'warning';
+  }
+
+  function showKioskMatchBanner(kind, title, subtitle, badgeText) {
+    const box = document.getElementById('kioskMatchBanner');
+    if (!box) return;
+    const isErr = kind === 'error';
+    const isWarn = kind === 'warn';
+    box.className = `absolute inset-x-4 bottom-16 z-30 rounded-2xl px-4 py-3 shadow-2xl backdrop-blur-md border flex items-center justify-between gap-3 transition-all ${
+      isErr
+        ? 'bg-red-900/90 border-red-400/40'
+        : isWarn
+          ? 'bg-amber-900/90 border-amber-400/40'
+          : 'bg-emerald-900/90 border-emerald-400/40'
+    }`;
+    const iconWrap = document.getElementById('kioskMatchIconWrap');
+    const iconEl = document.getElementById('kioskMatchIcon');
+    const nameEl = document.getElementById('kioskMatchName');
+    const subEl = document.getElementById('kioskMatchSub');
+    const badgeEl = document.getElementById('kioskMatchBadge');
+    if (iconWrap) iconWrap.className = `w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${isErr ? 'bg-red-500/25 text-red-200' : isWarn ? 'bg-amber-500/25 text-amber-200' : 'bg-emerald-500/25 text-emerald-200'}`;
+    if (iconEl) iconEl.textContent = isErr ? 'error' : isWarn ? 'info' : 'verified_user';
+    if (nameEl) nameEl.textContent = title;
+    if (subEl) subEl.textContent = subtitle;
+    if (badgeEl) {
+      badgeEl.textContent = badgeText || (isErr ? 'GAGAL' : isWarn ? 'INFO' : 'TERCATAT');
+      badgeEl.className = `px-2.5 py-1 rounded-lg text-white text-xs font-extrabold uppercase shrink-0 ${isErr ? 'bg-red-600' : isWarn ? 'bg-amber-600' : 'bg-emerald-600'}`;
+    }
+    clearTimeout(box._t);
+    box._t = setTimeout(() => box.classList.add('hidden'), 4200);
+  }
+
+  function loadScriptOnce(src) {
+    return new Promise((resolve, reject) => {
+      if (window.Human) return resolve();
+      const existing = document.querySelector(`script[src="${src}"]`);
+      if (existing) {
+        existing.addEventListener('load', () => resolve(), { once: true });
+        existing.addEventListener('error', () => reject(new Error('Gagal memuat Human.js')), { once: true });
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('Gagal memuat Human.js'));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function loadRegisteredFaces() {
+    try {
+      const [facesRes, setRes] = await Promise.all([
+        fetch('/api/media/faces'),
+        fetch('/api/media/face-settings').catch(() => null),
+      ]);
+      if (setRes && setRes.ok) {
+        const sj = await setRes.json().catch(() => null);
+        const st = sj?.data?.settings || sj?.settings || sj?.data || {};
+        if (st.meja_threshold) _kioskThreshold = Math.max(0.4, Math.min(0.9, parseFloat(st.meja_threshold) || 0.55));
+        else if (st.face_threshold) _kioskThreshold = Math.max(0.4, Math.min(0.9, parseFloat(st.face_threshold) || 0.55));
+      }
+      if (!facesRes.ok) {
+        setFaceBadge('Gagal memuat database wajah', false);
+        return 0;
+      }
+      const fj = await facesRes.json().catch(() => ({}));
+      const rawRows = fj?.data?.rows || fj?.rows || fj?.data || [];
+      const parsed = [];
+      for (const row of rawRows) {
+        const nip = String(row.nip || row.NIP || '').trim();
+        if (!nip || !row.face_histogram) continue;
+        let desc = row.face_histogram;
+        if (typeof desc === 'string') {
+          try { desc = JSON.parse(desc); } catch (_) { continue; }
+        }
+        if (Array.isArray(desc) && desc.length >= 128) {
+          parsed.push({
+            id: String(row.id || ''),
+            nip,
+            nama: String(row.nama || row.username || nip).trim(),
+            descriptor: desc,
+          });
+        }
+      }
+      _kioskFaces = parsed;
+      setFaceBadge(`Biometrik ASN Aktif (${parsed.length} wajah)`, parsed.length > 0);
+      return parsed.length;
+    } catch (err) {
+      console.warn('[Kiosk Face] Gagal memuat daftar wajah:', err.message);
+      setFaceBadge('Database wajah tidak tersedia', false);
+      return 0;
+    }
+  }
+
+  function matchKioskFace(embedding) {
+    if (!embedding || !_kioskFaces.length || !_kioskHuman) return null;
+    let best = null;
+    let second = 0;
+    const capDim = embedding.length;
+    for (const ref of _kioskFaces) {
+      const refDesc = ref.descriptor;
+      if (!refDesc || refDesc.length !== capDim) continue;
+      let sim = 0;
+      if (capDim >= 512) {
+        sim = _kioskHuman.match.similarity(refDesc, embedding);
+      } else {
+        let sum = 0;
+        for (let i = 0; i < capDim; i++) {
+          const d = refDesc[i] - embedding[i];
+          sum += d * d;
+        }
+        sim = Math.max(0, 1 - Math.sqrt(sum) / 1.5);
+      }
+      if (!best || sim > best.score) {
+        if (best) second = best.score;
+        best = { ...ref, score: sim };
+      } else if (sim > second) {
+        second = sim;
+      }
+    }
+    if (!best || best.score < _kioskThreshold) return null;
+    if (second > 0 && (best.score - second) < 0.04) return null;
+    return best;
+  }
+
+  async function initKioskFaceRecognition(video) {
+    setFaceUiStatus('Memuat Model AI Wajah...', 'progress_activity', true);
+    const faceCount = await loadRegisteredFaces();
+    if (!faceCount) {
+      setFaceUiStatus('Belum ada data wajah terdaftar — gunakan Input NIP', 'info', false);
+      return;
+    }
+    try {
+      await loadScriptOnce(HUMAN_CDN);
+      const HumanCtor = window.Human?.Human || window.Human?.default || window.Human;
+      if (typeof HumanCtor !== 'function') throw new Error('Constructor Human.js tidak ditemukan');
+      const human = new HumanCtor({
+        modelBasePath: HUMAN_MODELS,
+        cacheModels: true,
+        debug: false,
+        backend: 'webgl',
+        face: {
+          enabled: true,
+          detector: { enabled: true, maxDetected: 1, minConfidence: 0.55 },
+          description: { enabled: true },
+          mesh: { enabled: false },
+          iris: { enabled: false },
+          emotion: { enabled: false },
+          antispoof: { enabled: false },
+          liveness: { enabled: false },
+        },
+        body: { enabled: false },
+        hand: { enabled: false },
+        object: { enabled: false },
+        gesture: { enabled: false },
+        segmentation: { enabled: false },
+      });
+      await human.load();
+      await human.warmup();
+      _kioskHuman = human;
+      setFaceUiStatus(`Siap — Arahkan Wajah ke Kamera (${faceCount} ASN)`, 'face', false);
+
+      // Refresh database wajah tiap 5 menit
+      setInterval(loadRegisteredFaces, 5 * 60 * 1000);
+
+      // Loop deteksi wajah otomatis tiap 450ms
+      setInterval(async () => {
+        if (_kioskFaceBusy || _kioskSubmitting || !_kioskHuman || !video || video.readyState < 2 || video.paused) return;
+        const modal = document.getElementById('nip-modal');
+        if (modal && !modal.classList.contains('hidden')) return;
+        _kioskFaceBusy = true;
+        try {
+          const res = await _kioskHuman.detect(video);
+          const face = res && res.face && res.face.length ? res.face[0] : null;
+          if (!face || !face.embedding) {
+            _kioskLastHit = { nip: '', count: 0 };
+            setFaceUiStatus('Arahkan Wajah ke Kamera...', 'face', false);
+            return;
+          }
+          const matched = matchKioskFace(face.embedding);
+          if (!matched) {
+            _kioskLastHit = { nip: '', count: 0 };
+            setFaceUiStatus('Wajah terdeteksi, belum dikenali', 'person_search', false);
+            return;
+          }
+          const now = Date.now();
+          const lastCd = _kioskCooldown.get(matched.nip) || 0;
+          if (now - lastCd < KIOSK_COOLDOWN_MS) {
+            setFaceUiStatus(`${matched.nama} — baru saja diproses`, 'check_circle', false);
+            return;
+          }
+          if (_kioskLastHit.nip === matched.nip) {
+            _kioskLastHit.count += 1;
+          } else {
+            _kioskLastHit = { nip: matched.nip, count: 1 };
+          }
+          const pct = Math.round(matched.score * 100);
+          if (_kioskLastHit.count < 2) {
+            setFaceUiStatus(`Mengenali ${matched.nama} (${pct}%)...`, 'progress_activity', true);
+            return;
+          }
+          _kioskLastHit = { nip: '', count: 0 };
+          _kioskCooldown.set(matched.nip, now);
+          setFaceUiStatus(`Mencatat presensi ${matched.nama}...`, 'progress_activity', true);
+          await submitKioskAttendance('AUTO', matched.nip, { nama: matched.nama, score: pct, viaFace: true });
+        } catch (err) {
+          console.warn('[Kiosk Face Loop]', err?.message || err);
+        } finally {
+          _kioskFaceBusy = false;
+        }
+      }, 450);
+    } catch (err) {
+      console.warn('[Kiosk Face] Gagal inisialisasi AI:', err?.message || err);
+      setFaceUiStatus('AI Wajah gagal dimuat — gunakan Input NIP', 'warning', false);
+      setFaceBadge('AI Wajah Offline', false);
+    }
+  }
+
+  async function submitKioskAttendance(jenis = 'AUTO', nipOverride, meta = {}) {
+    if (_kioskSubmitting) return;
     const nipInput = document.getElementById('nip-input');
     const nip = String(nipOverride || nipInput?.value || localStorage.getItem('stitch_active_nip') || localStorage.getItem('MY_NIP') || '').trim();
     if (!nip) {
@@ -401,34 +663,46 @@
       return;
     }
 
+    _kioskSubmitting = true;
     try {
       const res = await fetch('/api/stitch/absen', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           nip,
-          jenis,
+          jenis: jenis || 'AUTO',
           lokasi: officeName,
           koordinat: officeCoords,
           akurasi: gpsAccuracy !== null && gpsAccuracy <= 100 ? Math.round(gpsAccuracy) : 8,
-          ket: 'Terminal Kiosk Lobi BAPPERIDA'
+          ket: meta.viaFace ? `Terminal Kiosk Face AI (${meta.score || 0}%)` : 'Terminal Kiosk Lobi BAPPERIDA'
         })
       });
-      const json = await res.json();
-      if (!json.ok) {
-        playKioskBeep('error');
-        showKioskToast('Presensi Ditolak', json.message || 'Gagal mencatat presensi.');
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) {
+        const isAlready = res.status === 409;
+        playKioskBeep(isAlready ? 'info' : 'error');
+        showKioskToast(isAlready ? 'Presensi Sudah Tercatat' : 'Presensi Ditolak', json.message || 'Gagal mencatat presensi.');
+        if (meta.viaFace) {
+          showKioskMatchBanner(isAlready ? 'warn' : 'error', meta.nama || nip, json.message || 'Presensi ditolak', isAlready ? 'SUDAH ABSEN' : 'DITOLAK');
+        }
         return;
       }
 
       closeNipModal();
       if (nipInput) nipInput.value = '';
+      const recordedJenis = String(json.record?.['Jenis Absen'] || jenis || 'PRESENSI').toUpperCase();
+      const recordedNama = json.record?.Nama || meta.nama || nip;
       playKioskBeep('success');
-      showKioskToast(`Presensi ${jenis} Tercatat`, `${json.record?.Nama || nip} • ${json.witaTime}`);
+      showKioskToast(`Presensi ${recordedJenis} Tercatat`, `${recordedNama} • ${json.witaTime || ''}`);
+      if (meta.viaFace) {
+        showKioskMatchBanner('success', recordedNama, `${nip} • ${json.witaTime || ''}${meta.score ? ` • Cocok ${meta.score}%` : ''}`, recordedJenis);
+      }
       await loadKioskBootstrap();
     } catch (err) {
       playKioskBeep('error');
       showKioskToast('Kesalahan Koneksi', err.message);
+    } finally {
+      _kioskSubmitting = false;
     }
   }
 
@@ -557,15 +831,19 @@
             const fps = s.frameRate ? ` ${Math.round(s.frameRate)}fps` : '';
             camRes.textContent = `${dims}${fps}`;
           }
+          initKioskFaceRecognition(video);
         })
         .catch(() => {
           if (camStatus) camStatus.textContent = 'Kamera Tidak Tersedia';
           if (camRes) camRes.textContent = 'Gunakan Input NIP';
+          setFaceUiStatus('Kamera tidak tersedia — gunakan Input NIP', 'videocam_off', false);
+          setFaceBadge('Kamera Offline', false);
           console.warn('[Kiosk] Kamera tidak tersedia.');
         });
     } else {
       if (camStatus) camStatus.textContent = 'Kamera Tidak Didukung';
       if (camRes) camRes.textContent = 'Mode NIP Manual';
+      setFaceUiStatus('Kamera tidak didukung — gunakan Input NIP', 'videocam_off', false);
     }
 
     initTelemetry();
@@ -603,8 +881,7 @@
       btn.addEventListener('click', () => submitKioskAttendance(jenis));
     };
 
-    bind('btn-clockin', 'MASUK');
-    bind('btn-clockout', 'PULANG');
+    bind('modal-submit-auto', 'AUTO');
     bind('modal-submit-in', 'MASUK');
     bind('modal-submit-out', 'PULANG');
 
@@ -618,12 +895,7 @@
         if (nipInput) nipInput.focus();
         return;
       }
-      const modalIn = document.getElementById('modal-submit-in');
-      if (modalIn) {
-        modalIn.click();
-      } else {
-        submitKioskAttendance('MASUK', val);
-      }
+      submitKioskAttendance('AUTO', val);
     };
 
     if (keypadOkBtn) {
