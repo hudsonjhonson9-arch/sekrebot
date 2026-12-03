@@ -681,6 +681,12 @@
       if (!res.ok || !json.ok) {
         const isAlready = res.status === 409;
         playKioskBeep(isAlready ? 'info' : 'error');
+        if (window.StitchAudio && typeof window.StitchAudio.speak === 'function') {
+          const spName = String(meta.nama || '').split(',')[0].trim();
+          window.StitchAudio.speak(isAlready
+            ? (spName ? `${spName}, absen hari ini sudah tercatat` : 'Absen hari ini sudah tercatat')
+            : 'Presensi gagal, silakan coba lagi');
+        }
         showKioskToast(isAlready ? 'Presensi Sudah Tercatat' : 'Presensi Ditolak', json.message || 'Gagal mencatat presensi.');
         if (meta.viaFace) {
           showKioskMatchBanner(isAlready ? 'warn' : 'error', meta.nama || nip, json.message || 'Presensi ditolak', isAlready ? 'SUDAH ABSEN' : 'DITOLAK');
@@ -692,7 +698,11 @@
       if (nipInput) nipInput.value = '';
       const recordedJenis = String(json.record?.['Jenis Absen'] || jenis || 'PRESENSI').toUpperCase();
       const recordedNama = json.record?.Nama || meta.nama || nip;
-      playKioskBeep('success');
+      if (window.StitchAudio && typeof window.StitchAudio.playAbsenSuccess === 'function') {
+        window.StitchAudio.playAbsenSuccess(recordedNama, recordedJenis);
+      } else {
+        playKioskBeep('success');
+      }
       showKioskToast(`Presensi ${recordedJenis} Tercatat`, `${recordedNama} • ${json.witaTime || ''}`);
       if (meta.viaFace) {
         showKioskMatchBanner('success', recordedNama, `${nip} • ${json.witaTime || ''}${meta.score ? ` • Cocok ${meta.score}%` : ''}`, recordedJenis);
@@ -848,7 +858,12 @@
 
     initTelemetry();
     loadKioskBootstrap();
-    setInterval(loadKioskBootstrap, 30000);
+    setInterval(() => {
+      if (document.visibilityState === 'visible') loadKioskBootstrap();
+    }, 12000);
+    if (window.StitchSync && typeof window.StitchSync.on === 'function') {
+      window.StitchSync.on(['presensi', 'absen', 'lokasi', 'visibility'], () => loadKioskBootstrap(), 250);
+    }
 
     setupNavbarTabs();
 

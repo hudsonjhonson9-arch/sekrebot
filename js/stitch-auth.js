@@ -311,10 +311,153 @@
       if (hadToken && res.status === 401) handleExpired();
       if (isMutation && res && res.ok) {
         broadcastSync(classifySyncScope(url), { url: url, method: method });
+        // Suara verifikasi otomatis untuk presensi non-kiosk (kiosk punya pengumuman sendiri)
+        if (/\/api\/stitch\/absen(\?|$)/.test(url) && !/kiosk\.html$/i.test(location.pathname)) {
+          try {
+            res.clone().json().then(function (j) {
+              if (j && j.ok && window.StitchAudio) {
+                const nm = (j.record && (j.record.Nama || j.record.nama)) || localStorage.getItem('MY_NAME') || '';
+                const jn = (j.record && (j.record['Jenis Absen'] || j.record.jenis)) || 'MASUK';
+                window.StitchAudio.playAbsenSuccess(nm, jn);
+              }
+            }).catch(function () {});
+          } catch (_) {}
+        }
       }
       return res;
     });
   };
+
+  /* ── Audio Verifikasi Absen & Notifikasi Keterangan + Seamless Live Watcher ── */
+  function isAudioMuted() {
+    try {
+      return Boolean(window.__kioskAudioMuted || localStorage.getItem('kiosk_audio_muted') === '1');
+    } catch (_) { return false; }
+  }
+
+  function playChime(kind) {
+    if (isAudioMuted()) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') ctx.resume().catch(function () {});
+      const now = ctx.currentTime;
+      const notes = kind === 'notif'
+        ? [[1046.5, 0, 0.11], [1318.5, 0.11, 0.11], [1568.0, 0.22, 0.22]]
+        : kind === 'error'
+          ? [[240, 0, 0.12], [180, 0.12, 0.18]]
+          : [[587.33, 0, 0.1], [880, 0.1, 0.22]];
+      notes.forEach(function (n) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = kind === 'error' ? 'sawtooth' : 'sine';
+        osc.frequency.setValueAtTime(n[0], now + n[1]);
+        gain.gain.setValueAtTime(0.08, now + n[1]);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + n[1] + n[2]);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + n[1]);
+        osc.stop(now + n[1] + n[2] + 0.02);
+      });
+      setTimeout(function () { try { ctx.close(); } catch (_) {} }, 700);
+    } catch (_) {}
+  }
+
+  function speakId(text) {
+    if (isAudioMuted() || !text || typeof window.speechSynthesis === 'undefined') return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(String(text));
+      u.lang = 'id-ID';
+      u.rate = 1.05;
+      u.pitch = 1.0;
+      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const idVoice = voices.find(function (v) { return /^id/i.test(v.lang || ''); });
+      if (idVoice) u.voice = idVoice;
+      window.speechSynthesis.speak(u);
+    } catch (_) {}
+  }
+
+  function cleanSpokenName(nama) {
+    return String(nama || '').split(',')[0].replace(/\b(dr\.|drs\.|ir\.|hj\.|h\.)\s*/gi, '').trim();
+  }
+
+  function playAbsenSuccess(nama, jenis) {
+    playChime('success');
+    const jUp = String(jenis || 'MASUK').toUpperCase();
+    const label = jUp.includes('PULANG LEMBUR') ? 'pulang lembur'
+      : jUp.includes('LEMBUR') ? 'masuk lembur'
+      : jUp.includes('PULANG') ? 'absen pulang'
+      : 'absen masuk';
+    const shortName = cleanSpokenName(nama);
+    speakId(shortName ? `Terima kasih ${shortName}, ${label} berhasil dicatat` : `${label} berhasil dicatat`);
+  }
+
+  function playKeteranganNotif(nama, jenis) {
+    playChime('notif');
+    const shortName = cleanSpokenName(nama);
+    const jLabel = String(jenis || 'keterangan').toLowerCase();
+    speakId(shortName ? `Pengajuan ${jLabel} baru dari ${shortName}` : `Ada pengajuan ${jLabel} baru masuk`);
+  }
+
+  window.StitchAudio = {
+    playChime: playChime,
+    speak: speakId,
+    playAbsenSuccess: playAbsenSuccess,
+    playKeteranganNotif: playKeteranganNotif
+  };
+
+  // Seamless Live Watcher: pantau pengajuan keterangan baru untuk Admin/Pimpinan setiap 20 detik
+  (function startLiveKeteranganWatcher() {
+    const APPROVER_ROLES = ['ADMIN', 'SUPERADMIN', 'KEPALA', 'SEKRETARIS', 'KABID', 'IRBAN'];
+    let seeded = false;
+    const seenPendingIds = new Set();
+
+    async function pollPendingKeterangan() {
+      if (document.visibilityState === 'hidden') return;
+      const tok = getToken();
+      if (!tok) return;
+      const role = String(localStorage.getItem('MY_ROLE') || localStorage.getItem('_sess_role') || '').toUpperCase();
+      if (!APPROVER_ROLES.includes(role)) return;
+      try {
+        const r = await origFetch('/api/stitch/keterangan', {
+          cache: 'no-store',
+          headers: { Authorization: 'Bearer ' + tok }
+        });
+        if (!r.ok) return;
+        const j = await r.json().catch(function () { return null; });
+        const rows = Array.isArray(j && j.data) ? j.data : [];
+        const pendings = rows.filter(function (x) { return String(x.status || '').toUpperCase() === 'PENDING'; });
+        if (!seeded) {
+          pendings.forEach(function (x) { seenPendingIds.add(String(x.id_ket || x.id || '')); });
+          seeded = true;
+          return;
+        }
+        const newcomers = pendings.filter(function (x) {
+          const k = String(x.id_ket || x.id || '');
+          return k && !seenPendingIds.has(k);
+        });
+        if (newcomers.length) {
+          newcomers.forEach(function (x) { seenPendingIds.add(String(x.id_ket || x.id || '')); });
+          const first = newcomers[0];
+          playKeteranganNotif(first.nama || first.Nama || '', first.jenis || 'Keterangan');
+          try {
+            if (typeof window.showDynamicIsland === 'function') {
+              const msg = newcomers.length > 1
+                ? `${first.nama || 'Pegawai'} (+${newcomers.length - 1} lainnya) mengirim pengajuan.`
+                : `${first.nama || 'Pegawai'} mengirim ${String(first.jenis || 'Keterangan').toUpperCase()}.`;
+              window.showDynamicIsland({ type: 'info', title: 'Pengajuan Keterangan Baru', message: msg });
+            }
+          } catch (_) {}
+          emitSync({ scope: 'presensi', source: 'keterangan-poll', ts: Date.now(), remote: true });
+        }
+      } catch (_) {}
+    }
+
+    setTimeout(pollPendingKeterangan, 3000);
+    setInterval(pollPendingKeterangan, 20000);
+  })();
 
   /* ── ROUTING MODE DESKTOP VS MOBILE ── */
   const UI_MODE_KEY = 'stitch_ui_mode';
