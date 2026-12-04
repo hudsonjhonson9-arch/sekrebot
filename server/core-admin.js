@@ -234,15 +234,40 @@ export function createCoreAdminRouter({ query, openwaWatchdog = null, sendWhatsA
   router.post('/user-add', async (req, res) => {
     if (requireMedia(req, res)) return;
     try {
-      const b = req.body || {}; const id = s(b.id), inst = s(b.instansi_id || req.user.instansi_id);
-      if (!id || !s(b.nama) || !s(b.nip)) return fail(res, 400, 'id, nama, dan NIP wajib diisi.');
+      const b = req.body || {};
+      const nama = s(b.nama);
+      const nip = s(b.nip);
+      let id = s(b.id);
+      const rawInst = s(b.instansi_id);
+      const inst = (rawInst && rawInst.toUpperCase() !== 'ALL') ? rawInst : (s(req.user?.instansi_id) || 'bapperida');
+      if (!nama || !nip) return fail(res, 400, 'Nama lengkap dan NIP wajib diisi.');
+      if (id && !/^\d+$/.test(id)) return fail(res, 400, 'ID Pegawai harus berupa angka.');
       if (!sameInstansi(req.user, inst)) return fail(res, 403, 'Forbidden');
-      const role = s(b.role || 'USER').toUpperCase(); if (!(await isValidRole(role))) return fail(res,400,'Role tidak valid.');
-      const sql = `INSERT INTO user_list (id,username,"NIP","Jabatan",bidang,"Status","no",pangkat,nomorhp,role,instansi_id,jam_masuk,jam_pulang,is_admin)
-        VALUES ($1::bigint,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id::text AS id, username AS nama,"NIP" AS nip,role,instansi_id`;
-      const r = await query(sql,[id,s(b.nama),s(b.nip),s(b.jabatan),s(b.bidang),s(b.status||'AKTIF'),b.no===''?null:b.no,s(b.pangkat),s(b.nomorhp),role,inst,s(b.jam_masuk)||null,s(b.jam_pulang)||null,MEDIA.has(role)]);
-      return res.status(201).json({ok:true,data:r.rows[0],message:'Pegawai berhasil ditambahkan.'});
-    } catch(e){ if(e?.code==='23505') return fail(res,409,'ID/NIP sudah digunakan.'); console.error('[user-add]',e); return fail(res,500,'Gagal menambah pegawai.'); }
+      const role = s(b.role || 'USER').toUpperCase();
+      if (!(await isValidRole(role))) return fail(res, 400, 'Role tidak valid.');
+      if (!id) {
+        const nextRow = (await query('SELECT (COALESCE(MAX(id), 0) + 1)::text AS next_id FROM user_list', [])).rows[0];
+        id = s(nextRow?.next_id) || String(Date.now());
+      }
+      const status = s(b.status || 'AKTIF').toUpperCase();
+      const statusAktif = !['NONAKTIF', 'INACTIVE'].includes(status);
+      const noVal = /^\d+$/.test(s(b.no)) ? s(b.no) : null;
+      const sql = `INSERT INTO user_list (id,username,"NIP","Jabatan",bidang,"Status","no",pangkat,nomorhp,role,instansi_id,jam_masuk,jam_pulang,is_admin,status_aktif)
+        VALUES ($1::bigint,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id::text AS id, username AS nama,"NIP" AS nip,role,instansi_id`;
+      const r = await query(sql, [
+        id, nama, nip, s(b.jabatan), s(b.bidang), status, noVal, s(b.pangkat), s(b.nomorhp),
+        role, inst, s(b.jam_masuk) || null, s(b.jam_pulang) || null, MEDIA.has(role), statusAktif,
+      ]);
+      return res.status(201).json({ ok: true, data: r.rows[0], message: 'Pegawai berhasil ditambahkan.' });
+    } catch (e) {
+      if (e?.code === '23505') {
+        const isNip = String(e?.constraint || e?.detail || '').toLowerCase().includes('nip');
+        return fail(res, 409, isNip ? 'NIP sudah terdaftar pada pegawai lain.' : 'ID Pegawai sudah digunakan.');
+      }
+      if (e?.code === '22P02') return fail(res, 400, 'Format angka ID/No. Urut tidak valid.');
+      console.error('[user-add]', e);
+      return fail(res, 500, 'Gagal menambah pegawai.');
+    }
   });
 
   router.post('/user-edit', async (req, res) => {
@@ -252,17 +277,24 @@ export function createCoreAdminRouter({ query, openwaWatchdog = null, sendWhatsA
       const old=(await query('SELECT id::text AS id,instansi_id FROM user_list WHERE id=$1::bigint',[id])).rows[0];
       if(!old || !sameInstansi(req.user,old.instansi_id)) return fail(res,403,'Forbidden');
       const vals=[]; const sets=[];
-      const fields=[['username',b.nama],['NIP',b.nip],['no',b.no],['Jabatan',b.jabatan],['bidang',b.bidang],['Status',b.status],['pangkat',b.pangkat],['nomorhp',b.nomorhp],['role',b.role],['instansi_id',b.instansi_id],['jam_masuk',b.jam_masuk],['jam_pulang',b.jam_pulang]];
+      const noClean = b.no === undefined ? undefined : (/^\d+$/.test(s(b.no)) ? s(b.no) : '');
+      const instClean = b.instansi_id === undefined ? undefined : (s(b.instansi_id).toUpperCase() === 'ALL' ? undefined : s(b.instansi_id));
+      const fields=[['username',b.nama],['NIP',b.nip],['no',noClean],['Jabatan',b.jabatan],['bidang',b.bidang],['Status',b.status],['pangkat',b.pangkat],['nomorhp',b.nomorhp],['role',b.role],['instansi_id',instClean],['jam_masuk',b.jam_masuk],['jam_pulang',b.jam_pulang]];
       for(const [col,v] of fields){if(v!==undefined){vals.push(v===''?null:v);sets.push(`"${col}"=$${vals.length}`);}}
       if(b.role!==undefined){const r=s(b.role).toUpperCase();if(!(await isValidRole(r)))return fail(res,400,'Role tidak valid.');vals.push(MEDIA.has(r));sets.push(`is_admin=$${vals.length}`);}
+      if(b.status!==undefined){const isAktif=!['NONAKTIF','INACTIVE'].includes(s(b.status).toUpperCase());vals.push(isAktif);sets.push(`status_aktif=$${vals.length}`);}
       if(!sets.length)return fail(res,400,'Tidak ada perubahan.');
-      if(b.instansi_id!==undefined && !sameInstansi(req.user,s(b.instansi_id))) return fail(res,403,'Forbidden');
+      if(instClean!==undefined && !sameInstansi(req.user,instClean)) return fail(res,403,'Forbidden');
       vals.push(id);const r=await query(`UPDATE user_list SET ${sets.join(', ')} WHERE id=$${vals.length}::bigint RETURNING id::text AS id,username AS nama,"NIP" AS nip,role,instansi_id`,vals);
       if (b.status !== undefined && ['NONAKTIF', 'INACTIVE'].includes(s(b.status).toUpperCase())) {
         await query('UPDATE auth_sessions SET is_active=false WHERE user_id=$1', [id]).catch(() => {});
       }
       return ok(res,{data:r.rows[0]},'Data pegawai diperbarui.');
-    }catch(e){console.error('[user-edit]',e);return fail(res,500,'Gagal memperbarui pegawai.');}
+    }catch(e){
+      if (e?.code === '23505') return fail(res, 409, 'NIP sudah digunakan oleh pegawai lain.');
+      if (e?.code === '22P02') return fail(res, 400, 'Format angka tidak valid.');
+      console.error('[user-edit]',e);return fail(res,500,'Gagal memperbarui pegawai.');
+    }
   });
 
   router.post('/user-delete', async (req,res)=>{

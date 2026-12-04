@@ -1832,11 +1832,7 @@
         : ['USER', 'ADMIN', 'SUPERADMIN', 'KEPALA', 'SEKRETARIS', 'KABID', 'IRBAN', 'BENDAHARA_BARANG'];
       const curRole = String(existingUser?.role || 'USER').trim().toUpperCase().replace(/\s+/g, '_');
       const curStatus = String(existingUser?.status || existingUser?.Status || 'AKTIF').trim().toUpperCase();
-      const maxId = desktopPegawaiCache.reduce((m, u) => {
-        const n = parseInt(u.id, 10);
-        return Number.isFinite(n) && n > m ? n : m;
-      }, 0);
-      const defaultId = isEdit ? String(existingUser.id) : String(maxId + 1);
+      const defaultId = isEdit ? String(existingUser.id) : '';
       const roleOptionsHtml = [...new Set([curRole, ...roleOpts])]
         .map((r) => `<option value="${escapeHtml(r)}"${r === curRole ? ' selected' : ''}>${escapeHtml(r)}</option>`)
         .join('');
@@ -1844,8 +1840,8 @@
       const html = `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left text-xs mt-2">
           <div>
-            <label class="block font-semibold text-slate-600 mb-1">ID Pegawai (Angka) *</label>
-            <input id="swalPegId" type="text" value="${escapeHtml(defaultId)}" ${isEdit ? 'readonly' : ''} class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs ${isEdit ? 'bg-slate-100 text-slate-500' : ''}" />
+            <label class="block font-semibold text-slate-600 mb-1">ID Pegawai / Telegram ${isEdit ? '' : '(Opsional)'}</label>
+            <input id="swalPegId" type="text" value="${escapeHtml(defaultId)}" ${isEdit ? 'readonly' : ''} placeholder="${isEdit ? '' : 'Otomatis jika kosong'}" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs ${isEdit ? 'bg-slate-100 text-slate-500' : ''}" />
           </div>
           <div>
             <label class="block font-semibold text-slate-600 mb-1">NIP *</label>
@@ -1905,7 +1901,8 @@
           const id = String(document.getElementById('swalPegId')?.value || '').trim();
           const nip = String(document.getElementById('swalPegNip')?.value || '').trim();
           const nama = String(document.getElementById('swalPegNama')?.value || '').trim();
-          if (!/^\d+$/.test(id)) { Swal.showValidationMessage('ID Pegawai harus berupa angka.'); return false; }
+          if (isEdit && !/^\d+$/.test(id)) { Swal.showValidationMessage('ID Pegawai tidak valid.'); return false; }
+          if (!isEdit && id && !/^\d+$/.test(id)) { Swal.showValidationMessage('ID Pegawai harus berupa angka (atau kosongkan untuk otomatis).'); return false; }
           if (!nip) { Swal.showValidationMessage('NIP wajib diisi.'); return false; }
           if (!nama) { Swal.showValidationMessage('Nama lengkap wajib diisi.'); return false; }
           return {
@@ -1926,7 +1923,8 @@
 
       if (!isConfirmed || !value) return;
       const pickedOpd = isSuperadminSession() ? getSelectedAgencyRaw() : getInstansiId();
-      const instansi_id = (pickedOpd && pickedOpd !== 'ALL') ? pickedOpd : (existingUser?.instansi_id || getInstansiId());
+      const rawInst = (pickedOpd && pickedOpd.toUpperCase() !== 'ALL') ? pickedOpd : (existingUser?.instansi_id || getInstansiId());
+      const instansi_id = (rawInst && String(rawInst).toUpperCase() !== 'ALL') ? rawInst : (localStorage.getItem('_sess_inst') || localStorage.getItem('MY_INSTANSI') || 'bapperida');
       const endpoint = isEdit ? '/api/user-edit' : '/api/user-add';
       try {
         const res = await fetch(endpoint, {
