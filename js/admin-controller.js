@@ -2432,17 +2432,23 @@
     // Modal Input Keterangan Pegawai (Admin Desktop -> ket_temp + otomatis menimpa TANPA BERITA di Log_Absen)
     window.openAdminInputKeteranganModal = async function () {
       if (typeof Swal === 'undefined') return;
-      const inst = getInstansiId();
+      const pickedOpd = isSuperadminSession() ? getSelectedAgencyRaw() : getInstansiId();
+      const inst = (pickedOpd && pickedOpd.toUpperCase() !== 'ALL') ? pickedOpd : '';
+      const instQ = inst ? `&instansi_id=${encodeURIComponent(inst)}` : '';
       let pegList = [];
       try {
-        const res = await fetch(`/api/users?instansi_id=${encodeURIComponent(inst)}`);
+        const res = await fetch(`/api/user-list?format=compact${instQ}`);
         const json = await res.json().catch(() => ({}));
-        pegList = Array.isArray(json.users) ? json.users : (Array.isArray(json.data) ? json.data : []);
+        pegList = Array.isArray(json.data) ? json.data : (Array.isArray(json.rows) ? json.rows : (Array.isArray(json.users) ? json.users : []));
       } catch (_) {}
+      if (!pegList.length && desktopPegawaiCache.length) pegList = desktopPegawaiCache;
+      pegList = pegList
+        .filter((u) => String(u.nip || u.NIP || '').trim())
+        .sort((a, b) => String(a.nama || a.username || '').localeCompare(String(b.nama || b.username || ''), 'id'));
       const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
       const pegOpts = '<option value="">— Pilih Pegawai —</option>' + pegList.map((u) => {
-        const nip = u.nip || u.NIP || '';
-        const nama = u.nama || u.username || '-';
+        const nip = String(u.nip || u.NIP || '').trim();
+        const nama = String(u.nama || u.username || '-').trim();
         return `<option value="${escapeHtml(nip)}">${escapeHtml(nama)} (${escapeHtml(nip)})</option>`;
       }).join('');
 
@@ -2485,6 +2491,11 @@
         showCancelButton: true,
         confirmButtonText: 'Simpan Keterangan',
         cancelButtonText: 'Batal',
+        didOpen: () => {
+          if (window.StitchPicker && typeof window.StitchPicker.enhanceSelect === 'function') {
+            window.StitchPicker.enhanceSelect('admKetNip', { searchable: true, placeholder: 'Cari nama atau NIP pegawai...' });
+          }
+        },
         preConfirm: () => {
           const nip = document.getElementById('admKetNip')?.value?.trim() || '';
           const jenis = document.getElementById('admKetJenis')?.value || 'IZIN';
