@@ -762,31 +762,128 @@
       </div>
       <button type="button" onclick="window.AsetSettings?.closeTambahAsetModal()" class="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"><span class="material-symbols-outlined text-[19px]">close</span></button>
     </div>
-    <div class="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <div class="sm:col-span-2">
-        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Nama Barang / Aset <span class="text-rose-500">*</span></label>
-        <input data-aset-add-field="nama" type="text" placeholder="Contoh: Laptop ASUS ExpertBook B1" class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+    <div class="p-6 overflow-y-auto space-y-5">
+      <!-- 1. Identitas Aset -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama Barang / Aset <span class="text-rose-500">*</span></label>
+          <input data-aset-add-field="nama" type="text" placeholder="Contoh: Laptop ASUS ExpertBook B1 / Sepeda Motor Honda" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Kode Barang (KIB) <span class="text-rose-500">*</span></label>
+          <input data-aset-add-field="kodebarang" type="text" placeholder="1.3.2.10.01.02.001" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nomor Inventaris</label>
+          <input data-aset-add-field="nomorinventaris" type="text" placeholder="INV-2026-001" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">No. Register (KIR)</label>
+          <input data-aset-add-field="no_register" type="text" placeholder="0001" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Kondisi Fisik</label>
+          <select data-aset-add-field="kondisi" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+            <option value="Baik">Baik</option>
+            <option value="Kurang Baik">Kurang Baik</option>
+            <option value="Rusak Berat">Rusak Berat</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tahun Perolehan</label>
+          <input data-aset-add-field="tahunperolehan" type="number" value="2026" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nilai Perolehan (Rp)</label>
+          <input data-aset-add-field="nilaiperolehan" type="number" placeholder="15000000" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Satuan</label>
+          <input data-aset-add-field="satuan" type="text" value="Unit" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tahun Pembuatan</label>
+          <input data-aset-add-field="tahun_pembuatan" type="text" placeholder="2026" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+        </div>
       </div>
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Kode Barang (KIB) <span class="text-rose-500">*</span></label>
-        <input data-aset-add-field="kodebarang" type="text" placeholder="1.3.2.10.01.02.001" class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+
+      <!-- 2. Spesifikasi Teknis (untuk Berita Acara BAST & KIR) -->
+      <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+        <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Spesifikasi Teknis (BAST &amp; KIR)</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Merk / Tipe</label>
+            <input data-aset-add-field="merk_type" type="text" placeholder="Contoh: ASUS ExpertBook / Toyota Rush" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Model / Jenis</label>
+            <input data-aset-add-field="model_jenis" type="text" placeholder="Contoh: Laptop / Mini Bus / Meja Biro" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">No. Seri / Ukuran</label>
+            <input data-aset-add-field="ukuran" type="text" placeholder="Serial Number / 14 inch / 120x60 cm" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Bahan</label>
+            <input data-aset-add-field="bahan" type="text" placeholder="Contoh: Besi / Kayu / Plastik / Logam" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Warna</label>
+            <input data-aset-add-field="warna" type="text" placeholder="Contoh: Hitam / Putih / Silver" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Keterangan</label>
+            <input data-aset-add-field="keterangan" type="text" placeholder="Catatan tambahan unit" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+          </div>
+        </div>
       </div>
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Nomor Inventaris / Register</label>
-        <input data-aset-add-field="nomorinventaris" type="text" placeholder="INV-2026-001" class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+
+      <!-- 3. Pemegang ASN & Lokasi Ruangan -->
+      <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+        <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pemegang &amp; Penempatan Ruangan</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Pemegang / PJ ASN (Pihak Kedua BAST)</label>
+            <select id="asetAddPegawai" data-aset-add-field="pegawai_id" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white">
+              <option value="">— Tanpa Pemegang (Gudang / Umum) —</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Lokasi Ruangan (KIR)</label>
+            <select id="asetAddRuangan" data-aset-add-field="ruangan_id" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white">
+              <option value="">— Tanpa Ruangan —</option>
+            </select>
+          </div>
+        </div>
       </div>
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Tahun Perolehan</label>
-        <input data-aset-add-field="tahunperolehan" type="number" value="2026" class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Nilai Perolehan (Rp)</label>
-        <input data-aset-add-field="nilaiperolehan" type="number" placeholder="15000000" class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
-      </div>
-      <div class="sm:col-span-2">
-        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Satuan</label>
-        <input data-aset-add-field="satuan" type="text" value="Unit" class="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
-      </div>
+
+      <!-- 4. Khusus Kendaraan Dinas (Opsional — untuk BAST Kendaraan) -->
+      <details class="pt-3 border-t border-slate-100 dark:border-slate-800">
+        <summary class="text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400 cursor-pointer select-none">Khusus Kendaraan Dinas (No. Polisi, Rangka, Mesin, Roda) — Opsional</summary>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Jumlah Roda</label>
+            <select data-aset-add-field="roda" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white">
+              <option value="">— Bukan Kendaraan —</option>
+              <option value="2">Roda 2 (Sepeda Motor)</option>
+              <option value="4">Roda 4 (Mobil)</option>
+              <option value="6">Roda 6 (Truk / Bus)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nomor Polisi</label>
+            <input data-aset-add-field="no_polisi" type="text" placeholder="ED xxxx WB" class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nomor Rangka</label>
+            <input data-aset-add-field="no_rangka" type="text" placeholder="MH1..." class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nomor Mesin</label>
+            <input data-aset-add-field="no_mesin" type="text" placeholder="JM..." class="w-full h-10 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white outline-none focus:border-[#2563eb]">
+          </div>
+        </div>
+      </details>
     </div>
     <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2.5 bg-slate-50/70 dark:bg-slate-900/60">
       <button type="button" onclick="window.AsetSettings?.closeTambahAsetModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">Batal</button>
@@ -1755,6 +1852,6 @@
 <script src="js/lib/docxtemplater.min.js"></script>
 <script src="js/stitch-pickers.js"></script>
 <script src="js/stitch-aset-bast-kir.js?v=20261126"></script>
-<script src="js/stitch-aset-settings.js?v=20261201c"></script>
+<script src="js/stitch-aset-settings.js?v=20261207"></script>
 
 </body></html>

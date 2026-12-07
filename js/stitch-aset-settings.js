@@ -99,16 +99,30 @@
   }
 
   /* ── TAMBAH ASET / KIB BARU (REAL POST /api/simapo/bast-import-unit) ──── */
-  function openTambahAsetModal() {
+  async function openTambahAsetModal() {
     const m = d.getElementById('modalTambahAsetUnit');
     if (!m) return;
-    m.querySelectorAll('input').forEach((el) => {
-      if (el.dataset.asetAddField === 'tahunperolehan') el.value = String(new Date().getFullYear());
-      else if (el.dataset.asetAddField === 'satuan') el.value = 'Unit';
+    const yr = String(new Date().getFullYear());
+    m.querySelectorAll('input, select').forEach((el) => {
+      const k = el.dataset.asetAddField;
+      if (k === 'tahunperolehan' || k === 'tahun_pembuatan') el.value = yr;
+      else if (k === 'satuan') el.value = 'Unit';
+      else if (k === 'kondisi') el.value = 'Baik';
       else el.value = '';
     });
     m.classList.remove('hidden');
     m.classList.add('flex');
+    await ensureBastData();
+    const pegSel = d.getElementById('asetAddPegawai');
+    if (pegSel) {
+      pegSel.innerHTML = '<option value="">— Tanpa Pemegang (Gudang / Umum) —</option>' +
+        (_bastData.pegawai || []).map((p) => `<option value="${esc(p.id)}">${esc(p.nama)} (${esc(p.nip || '-')})</option>`).join('');
+    }
+    const ruangSel = d.getElementById('asetAddRuangan');
+    if (ruangSel) {
+      ruangSel.innerHTML = '<option value="">— Tanpa Ruangan —</option>' +
+        (_bastData.ruangan || []).map((r) => `<option value="${esc(r.id)}">${esc(r.nama)}</option>`).join('');
+    }
     refreshPickers(m);
   }
 
@@ -121,14 +135,31 @@
     const m = d.getElementById('modalTambahAsetUnit');
     if (!m) return;
     const v = (k) => (m.querySelector(`[data-aset-add-field="${k}"]`)?.value || '').trim();
-    const nama = v('nama');
-    const kodebarang = v('kodebarang');
-    const nomorinventaris = v('nomorinventaris');
-    const satuan = v('satuan') || 'Unit';
-    const tahunperolehan = v('tahunperolehan') || String(new Date().getFullYear());
-    const nilaiperolehan = Number(v('nilaiperolehan') || 0);
+    const payload = {
+      nama: v('nama'),
+      kodebarang: v('kodebarang'),
+      nomorinventaris: v('nomorinventaris'),
+      no_register: v('no_register'),
+      kondisi: v('kondisi') || 'Baik',
+      satuan: v('satuan') || 'Unit',
+      tahunperolehan: v('tahunperolehan') || String(new Date().getFullYear()),
+      tahun_pembuatan: v('tahun_pembuatan') || v('tahunperolehan') || String(new Date().getFullYear()),
+      nilaiperolehan: Number(v('nilaiperolehan') || 0),
+      merk_type: v('merk_type'),
+      model_jenis: v('model_jenis'),
+      ukuran: v('ukuran'),
+      bahan: v('bahan'),
+      warna: v('warna'),
+      keterangan: v('keterangan'),
+      pegawai_id: v('pegawai_id'),
+      ruangan_id: v('ruangan_id'),
+      roda: v('roda'),
+      no_polisi: v('no_polisi'),
+      no_rangka: v('no_rangka'),
+      no_mesin: v('no_mesin'),
+    };
 
-    if (!nama || !kodebarang) {
+    if (!payload.nama || !payload.kodebarang) {
       if (w.Swal) w.Swal.fire('Perhatian', 'Nama barang dan kode barang wajib diisi.', 'warning');
       return;
     }
@@ -139,13 +170,14 @@
       const r = await fetch('/api/simapo/bast-import-unit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nama, kodebarang, nomorinventaris, satuan, tahunperolehan, nilaiperolehan }),
+        body: JSON.stringify(payload),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.message || `HTTP ${r.status}`);
       closeTambahAsetModal();
-      if (w.Swal) w.Swal.fire({ icon: 'success', title: 'Unit Aset Ditambahkan', text: `"${nama}" berhasil dicatat di SIMAPO.` });
+      if (w.Swal) w.Swal.fire({ icon: 'success', title: 'Unit Aset Ditambahkan', text: `"${payload.nama}" berhasil dicatat lengkap dan siap untuk BAST / KIR.` });
       if (typeof w.loadRealAsetData === 'function') w.loadRealAsetData();
+      if (w.BastKir && typeof w.BastKir.load === 'function') w.BastKir.load(true);
     } catch (err) {
       if (w.Swal) w.Swal.fire({ icon: 'error', title: 'Gagal Menambah Aset', text: err?.message || 'Koneksi terganggu.' });
     } finally {
@@ -153,42 +185,115 @@
     }
   }
 
-  /* ── EDIT / ASSIGN UNIT ASET (POST /api/simapo/bast-assign) ───────────── */
+  /* ── EDIT / ASSIGN UNIT ASET (POST /api/simapo/bast-assign — LENGKAP BAST & KIR) ── */
   async function openAssignUnitModal(asset) {
     if (!asset || !w.Swal) return;
     await ensureBastData();
-    const ruangOpts = ['<option value="">— Tanpa Perubahan Ruangan —</option>']
+    const ruangOpts = ['<option value="">— Tanpa Ruangan —</option>']
       .concat((_bastData.ruangan || []).map((r) => `<option value="${esc(r.id)}" ${String(r.id) === String(asset.ruangan_id || '') ? 'selected' : ''}>${esc(r.nama)}</option>`))
       .join('');
     const pegOpts = ['<option value="">— Inventaris Umum / Tanpa Pemegang —</option>']
       .concat((_bastData.pegawai || []).map((p) => `<option value="${esc(p.id)}" ${String(p.id) === String(asset.pegawai_id || '') ? 'selected' : ''}>${esc(p.nama)} (${esc(p.nip || '-')})</option>`))
       .join('');
+    const isKend = !!(asset.no_polisi || asset.no_rangka || asset.no_mesin || /kendaraan|motor|mobil/i.test(`${asset.nama_barang || ''} ${asset.model_jenis || ''}`));
 
     const swalRes = await w.Swal.fire({
-      title: `Atur Unit: ${esc(asset.nama_barang || 'Aset')}`,
-      width: 560,
+      title: `Edit Detail & Pemegang: ${esc(asset.nama_barang || 'Aset')}`,
+      width: 660,
       html: `
-        <div class="text-left grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div class="sm:col-span-2">
-            <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Lokasi Ruangan (KIR)</label>
-            <select id="swAsRuang" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">${ruangOpts}</select>
+        <div class="text-left space-y-3 text-xs max-h-[65vh] overflow-y-auto pr-1">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Nomor Inventaris</label>
+              <input id="swAsInv" type="text" value="${esc(asset.nomorinventaris || '')}" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">No. Register (KIR)</label>
+              <input id="swAsReg" type="text" value="${esc(asset.no_register || '')}" placeholder="0001" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Tahun Perolehan</label>
+              <input id="swAsTahun" type="number" value="${esc(asset.tahunperolehan || '')}" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Nilai Perolehan (Rp)</label>
+              <input id="swAsNilai" type="number" value="${esc(asset.nilaiperolehan || '')}" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono">
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Pemegang / PJ ASN (Pihak Kedua BAST)</label>
+              <select id="swAsPeg" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">${pegOpts}</select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Lokasi Ruangan (KIR)</label>
+              <select id="swAsRuang" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">${ruangOpts}</select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Kondisi Fisik</label>
+              <select id="swAsKondisi" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                <option value="Baik" ${/baik/i.test(asset.kondisi || '') && !/kurang/i.test(asset.kondisi || '') ? 'selected' : ''}>Baik</option>
+                <option value="Kurang Baik" ${/kurang/i.test(asset.kondisi || '') ? 'selected' : ''}>Kurang Baik</option>
+                <option value="Rusak Berat" ${/rusak/i.test(asset.kondisi || '') ? 'selected' : ''}>Rusak Berat</option>
+              </select>
+            </div>
           </div>
-          <div class="sm:col-span-2">
-            <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Pemegang / Penanggung Jawab ASN</label>
-            <select id="swAsPeg" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">${pegOpts}</select>
+
+          <div class="pt-2 border-t border-slate-200/70 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Merk / Tipe (BAST)</label>
+              <input id="swAsMerk" type="text" value="${esc(asset.merk_type || '')}" placeholder="ASUS / Toyota / Canon" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Model / Jenis</label>
+              <input id="swAsModel" type="text" value="${esc(asset.model_jenis || '')}" placeholder="Laptop / Mini Bus / Meja" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">No. Seri / Ukuran (KIR)</label>
+              <input id="swAsUkuran" type="text" value="${esc(asset.ukuran || '')}" placeholder="Serial Number / Ukuran" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Bahan (KIR)</label>
+              <input id="swAsBahan" type="text" value="${esc(asset.bahan || '')}" placeholder="Logam / Kayu / Plastik" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Warna</label>
+              <input id="swAsWarna" type="text" value="${esc(asset.warna || '')}" placeholder="Hitam / Silver / Putih" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Tahun Pembuatan (BAST)</label>
+              <input id="swAsThBuat" type="text" value="${esc(asset.tahun_pembuatan || asset.tahunperolehan || '')}" placeholder="2026" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono">
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Keterangan</label>
+              <input id="swAsKet" type="text" value="${esc(asset.keterangan || '')}" placeholder="Catatan tambahan unit" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+            </div>
           </div>
-          <div>
-            <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Kondisi Fisik</label>
-            <select id="swAsKondisi" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
-              <option value="Baik" ${/baik/i.test(asset.kondisi || '') && !/kurang/i.test(asset.kondisi || '') ? 'selected' : ''}>Baik</option>
-              <option value="Kurang Baik" ${/kurang/i.test(asset.kondisi || '') ? 'selected' : ''}>Kurang Baik</option>
-              <option value="Rusak Berat" ${/rusak/i.test(asset.kondisi || '') ? 'selected' : ''}>Rusak Berat</option>
-            </select>
-          </div>
-          <div>
-            <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Nomor Polisi (Opsional)</label>
-            <input id="swAsNopol" type="text" value="${esc(asset.no_polisi || '')}" placeholder="ED xxxx WB" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono">
-          </div>
+
+          <details ${isKend ? 'open' : ''} class="pt-2 border-t border-slate-200/70 dark:border-slate-700">
+            <summary class="text-[11px] font-extrabold uppercase tracking-wider text-blue-600 cursor-pointer select-none">Data Kendaraan Dinas (BAST Kendaraan)</summary>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-2">
+              <div>
+                <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Roda</label>
+                <select id="swAsRoda" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                  <option value="" ${!asset.roda ? 'selected' : ''}>— Pilih Roda —</option>
+                  <option value="2" ${String(asset.roda) === '2' ? 'selected' : ''}>Roda 2</option>
+                  <option value="4" ${String(asset.roda) === '4' ? 'selected' : ''}>Roda 4</option>
+                  <option value="6" ${String(asset.roda) === '6' ? 'selected' : ''}>Roda 6</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Nomor Polisi</label>
+                <input id="swAsNopol" type="text" value="${esc(asset.no_polisi || '')}" placeholder="ED xxxx WB" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono">
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Nomor Rangka</label>
+                <input id="swAsRangka" type="text" value="${esc(asset.no_rangka || '')}" placeholder="MH1..." class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono">
+              </div>
+              <div>
+                <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Nomor Mesin</label>
+                <input id="swAsMesin" type="text" value="${esc(asset.no_mesin || '')}" placeholder="JM..." class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono">
+              </div>
+            </div>
+          </details>
         </div>
       `,
       showCancelButton: true,
@@ -201,10 +306,24 @@
       didOpen: (el) => refreshPickers(el),
       preConfirm: () => ({
         aset_id: asset.id,
+        nomorinventaris: (d.getElementById('swAsInv')?.value || '').trim(),
+        no_register: (d.getElementById('swAsReg')?.value || '').trim(),
+        tahunperolehan: (d.getElementById('swAsTahun')?.value || '').trim(),
+        nilaiperolehan: (d.getElementById('swAsNilai')?.value || '').trim(),
         ruangan_id: d.getElementById('swAsRuang')?.value || '',
         pegawai_id: d.getElementById('swAsPeg')?.value || '',
         kondisi: d.getElementById('swAsKondisi')?.value || 'Baik',
+        merk_type: (d.getElementById('swAsMerk')?.value || '').trim(),
+        model_jenis: (d.getElementById('swAsModel')?.value || '').trim(),
+        ukuran: (d.getElementById('swAsUkuran')?.value || '').trim(),
+        bahan: (d.getElementById('swAsBahan')?.value || '').trim(),
+        warna: (d.getElementById('swAsWarna')?.value || '').trim(),
+        tahun_pembuatan: (d.getElementById('swAsThBuat')?.value || '').trim(),
+        keterangan: (d.getElementById('swAsKet')?.value || '').trim(),
+        roda: d.getElementById('swAsRoda')?.value || '',
         no_polisi: (d.getElementById('swAsNopol')?.value || '').trim(),
+        no_rangka: (d.getElementById('swAsRangka')?.value || '').trim(),
+        no_mesin: (d.getElementById('swAsMesin')?.value || '').trim(),
       }),
     });
 
@@ -229,6 +348,7 @@
         if (!r.ok || !j.ok) throw new Error(j.message || `HTTP ${r.status}`);
         w.Swal.fire({ icon: 'success', title: 'Unit Dihapus', text: 'Data unit aset berhasil dihapus.' });
         if (typeof w.loadRealAsetData === 'function') w.loadRealAsetData();
+        if (w.BastKir && typeof w.BastKir.load === 'function') w.BastKir.load(true);
       } catch (err) {
         w.Swal.fire({ icon: 'error', title: 'Gagal Menghapus', text: err?.message || 'Koneksi terganggu.' });
       }
@@ -245,8 +365,9 @@
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.message || `HTTP ${r.status}`);
-      w.Swal.fire({ icon: 'success', title: 'Unit Diperbarui', text: 'Pengaturan ruangan, pemegang, dan kondisi unit berhasil disimpan.' });
+      w.Swal.fire({ icon: 'success', title: 'Unit Diperbarui', text: 'Detail unit, spesifikasi BAST/KIR, pemegang, dan ruangan berhasil disimpan.' });
       if (typeof w.loadRealAsetData === 'function') w.loadRealAsetData();
+      if (w.BastKir && typeof w.BastKir.load === 'function') w.BastKir.load(true);
     } catch (err) {
       w.Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err?.message || 'Koneksi terganggu.' });
     }
