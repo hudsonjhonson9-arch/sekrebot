@@ -1599,8 +1599,16 @@
             <div class="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">${escapeAsetHtml(a.nama_pemegang || a.nama_pegawai || a.status_pemegang || 'Inventaris Ruangan')}${a.nip_pemegang ? `<div class="font-mono text-[10px] text-slate-500 mt-0.5">${escapeAsetHtml(a.nip_pemegang)}</div>` : ''}</div>
           </div>
           <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
-            <div class="text-[10px] uppercase text-slate-400 font-bold">Nomor Polisi</div>
-            <div class="font-mono font-semibold text-slate-800 dark:text-slate-200 mt-0.5">${escapeAsetHtml(a.no_polisi || '-')}</div>
+            <div class="text-[10px] uppercase text-slate-400 font-bold">No. Register / Merk-Tipe</div>
+            <div class="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">${escapeAsetHtml([a.no_register ? `Reg. ${a.no_register}` : '', a.merk_type || a.model_jenis || ''].filter(Boolean).join(' • ') || '-')}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <div class="text-[10px] uppercase text-slate-400 font-bold">Bahan / Ukuran / Warna</div>
+            <div class="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">${escapeAsetHtml([a.bahan, a.ukuran, a.warna].filter(Boolean).join(' • ') || '-')}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <div class="text-[10px] uppercase text-slate-400 font-bold">Kendaraan (Nopol / Rangka / Mesin)</div>
+            <div class="font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 mt-0.5">${escapeAsetHtml([a.no_polisi, a.roda ? `Roda ${a.roda}` : '', a.no_rangka, a.no_mesin].filter(Boolean).join(' • ') || '-')}</div>
           </div>
         </div>
         <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 flex items-center gap-3">
@@ -1616,10 +1624,13 @@
 
     Swal.fire({
       title: 'Detail Unit Aset BMD',
+      width: 560,
       html,
       showCancelButton: true,
-      showDenyButton: false,
+      showDenyButton: true,
       confirmButtonText: 'Cetak Label QR',
+      denyButtonText: 'Edit Detail Unit',
+      denyButtonColor: '#0f172a',
       cancelButtonText: 'Tutup',
       confirmButtonColor: '#2563eb',
       didOpen: () => {
@@ -1637,6 +1648,8 @@
     }).then((res) => {
       if (res.isConfirmed) {
         showAsetBarcodeModal(a);
+      } else if (res.isDenied && window.AsetSettings?.openAssignUnitModal) {
+        window.AsetSettings.openAssignUnitModal(a);
       }
     });
   }
