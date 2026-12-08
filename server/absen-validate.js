@@ -102,7 +102,7 @@ export function validateAbsen({ payload = {}, serverTime, employee = {}, setting
         if (!Number.isFinite(la) || !Number.isFinite(lo)) return false;
         const r = Number(l.radius);
         if (!Number.isFinite(r) || r <= 0) return true;
-        return haversine(latMeja, lngMeja, la, lo) <= r + Math.min(accMeja, 50);
+        return haversine(latMeja, lngMeja, la, lo) <= r;
       });
       if (matched?.Nama_Lokasi) {
         namaLokMeja = matched.Nama_Lokasi;
@@ -207,7 +207,7 @@ export function validateAbsen({ payload = {}, serverTime, employee = {}, setting
     // dibatasi 50 m. Tanpa ini pegawai yang berdiri di kantor dengan sinyal
     // GPS indoor (error puluhan meter) ditolak LOKASI_TIDAK_VALID padahal
     // fisiknya di dalam radius — penyebab utama gagal absen sejak port native.
-    return haversine(lat, lng, la, lo) <= r + Math.min(accuracy, 50);
+    return haversine(lat, lng, la, lo) <= r;
   });
   if (!near) {
     // Metrik untuk log audit penolakan di router: jarak ke pin TERDEKAT supaya
@@ -224,7 +224,7 @@ export function validateAbsen({ payload = {}, serverTime, employee = {}, setting
       dekat && {
         jarak_m: Math.round(dekat.jarak),
         radius_m: Number.isFinite(Number(dekat.radius)) ? Number(dekat.radius) : null,
-        toleransi_m: Math.round(Math.min(accuracy, 50)),
+        toleransi_m: 0,
         pin: String(dekat.nama || ''),
       });
   }

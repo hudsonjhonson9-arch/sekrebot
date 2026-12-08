@@ -135,16 +135,15 @@ test('koordinat tepat di dalam radius diterima', () => {
   assert.equal(run({}).ok, true);
 });
 
-// ── Accuracy buffer (paritas n8n "Validasi Absen": radius + min(accuracy, 50)) ──
+// ── Radius ketat (tanpa buffer akurasi tambahan) ──
 
-test('accuracy buffer: koordinat ~44 m lolos saat accuracy 50', () => {
-  // Regresi port native: tanpa buffer, radius 30 m menolak pegawai yang
-  // berdiri di kantor saat GPS indoor error puluhan meter.
+test('radius ketat: koordinat ~44 m tetap ditolak meski accuracy 50 (batas 30 m)', () => {
   const r = run({ latitude: -9.6004, longitude: 120.1000, accuracy: 50 });
-  assert.equal(r.ok, true);
+  assert.equal(r.ok, false);
+  assert.equal(r.kodeTolak, 'LOKASI_TIDAK_VALID');
 });
 
-test('accuracy buffer dibatasi 50 m: accuracy 400 tidak meloloskan jarak ~100 m', () => {
+test('radius ketat: accuracy 400 tidak meloloskan jarak ~100 m', () => {
   const r = run({ latitude: -9.6009, longitude: 120.1000, accuracy: 400 });
   assert.equal(r.ok, false);
   assert.equal(r.kodeTolak, 'LOKASI_TIDAK_VALID');
@@ -157,7 +156,7 @@ test('penolakan radius menyertakan diag jarak/akurasi untuk log audit', () => {
   assert.ok(r.diag, 'tolak LOKASI_TIDAK_VALID wajib membawa diag');
   assert.ok(r.diag.jarak_m >= 40 && r.diag.jarak_m <= 48, `jarak ~44 m, dapat ${r.diag.jarak_m}`);
   assert.equal(r.diag.radius_m, 30);
-  assert.equal(r.diag.toleransi_m, 5);
+  assert.equal(r.diag.toleransi_m, 0);
   assert.equal(r.diag.pin, 'Kantor Bapperida');
 });
 

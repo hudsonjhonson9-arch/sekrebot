@@ -405,12 +405,45 @@ export function createStitchApiRouter(deps = {}) {
         }
       }
       let matchedLoc = lokasi;
-      if (jenis !== 'PULANG LUAR') {
-        const locs = (await query(`SELECT "Nama_Lokasi" AS nama, latitude, longitude, radius FROM lokasiabsen WHERE instansi_id = $1 OR instansi_id = 'all'`, [instansiId])).rows;
+      if (reqJenis !== 'PULANG LUAR') {
+        const HARI_WITA = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+        const hariIni = HARI_WITA[nowWita.getUTCDay()];
+        const locs = (await query(`SELECT "Nama_Lokasi" AS nama, latitude, longitude, radius, hari FROM lokasiabsen WHERE instansi_id = $1 OR instansi_id = 'all'`, [instansiId])).rows;
         const dist = (a, b2, c, d) => { const R = 6371000, r = Math.PI / 180, dl = (c - a) * r, dn = (d - b2) * r; const h = Math.sin(dl / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+        const matchHari = (hariStr) => {
+          const raw = String(hariStr || '').trim().toLowerCase();
+          if (!raw || raw === 'semua' || raw === 'all' || raw === 'setiap hari') return true;
+          return raw.split(/[,\s;|]+/).map(x => x.trim()).filter(Boolean).includes(hariIni);
+        };
         if (locs.length) {
-          const hit = locs.find(l => dist(lat, lon, Number(l.latitude), Number(l.longitude)) <= (Number(l.radius) || 250) + acc * 0.5);
-          if (!hit) return res.status(403).json({ ok: false, message: 'Anda berada di luar radius lokasi presensi.' });
+          const activeLocs = locs.filter(l => matchHari(l.hari));
+          const candidates = activeLocs.length ? activeLocs : (reqJenis.includes('LEMBUR') ? locs : []);
+          if (!candidates.length) {
+            return res.status(403).json({
+              ok: false,
+              kode_tolak: 'LOKASI_HARI_TIDAK_AKTIF',
+              message: `Tidak ada lokasi presensi yang aktif pada hari ${hariIni}.`,
+            });
+          }
+          let hit = null;
+          let nearest = null;
+          for (const l of candidates) {
+            const la = Number(l.latitude);
+            const lo = Number(l.longitude);
+            const rad = Number(l.radius);
+            if (!Number.isFinite(la) || !Number.isFinite(lo) || !Number.isFinite(rad) || rad <= 0) continue;
+            const dM = dist(lat, lon, la, lo);
+            if (!nearest || dM < nearest.d) nearest = { d: dM, r: rad, nama: l.nama || 'Lokasi Kantor' };
+            if (dM <= rad && (!hit || dM < hit.d)) hit = { ...l, d: dM };
+          }
+          if (!hit) {
+            const detail = nearest ? ` (terdekat: ${nearest.nama}, jarak ${Math.round(nearest.d)} m, batas ${nearest.r} m)` : '';
+            return res.status(403).json({
+              ok: false,
+              kode_tolak: 'LOKASI_TIDAK_VALID',
+              message: `Anda berada di luar radius lokasi presensi hari ${hariIni}${detail}.`,
+            });
+          }
           if (hit.nama) matchedLoc = hit.nama;
         }
       }

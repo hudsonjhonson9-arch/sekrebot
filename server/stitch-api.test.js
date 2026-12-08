@@ -532,3 +532,34 @@ test('POST /absen ditolak 409 jika sudah ada keterangan PENDING/DISETUJUI di ket
   assert.equal(r2.status, 409);
   assert.match(r2.body.message, /SAKIT/i);
 });
+
+test('POST /absen memvalidasi hari aktif lokasi dan radius ketat tanpa buffer akurasi', async () => {
+  const HARI = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
+  const nowWita = new Date(Date.now() + 8 * 3600000);
+  const hariIni = HARI[nowWita.getUTCDay()];
+  const hariLain = HARI[(nowWita.getUTCDay() + 1) % 7];
+
+  // 1. Lokasi hanya aktif di hari lain -> ditolak 403 walau koordinat tepat di titik lokasi
+  const qWrongDay = async (sql) => {
+    if (/FROM user_list/i.test(sql)) return { rows: [{ id: 9, username: 'Budi', NIP: USER.nip, instansi_id: 'bapperida' }] };
+    if (/FROM lokasiabsen/i.test(sql)) return { rows: [{ nama: 'Kantor Dinas Kesehatan', latitude: -9.6483, longitude: 119.3903, radius: 30, hari: hariLain }] };
+    return { rows: [] };
+  };
+  const rDay = await call(app(USER, qWrongDay), 'POST', '/api/stitch/absen', {
+    nip: USER.nip, jenis: 'MASUK', koordinat: '-9.6483,119.3903', akurasi: 5,
+  });
+  assert.equal(rDay.status, 403);
+  assert.equal(rDay.body.kode_tolak, 'LOKASI_HARI_TIDAK_AKTIF');
+
+  // 2. Hari cocok, tapi jarak ~44 m dengan radius 30 m (walau akurasi 50 m) -> tetap ditolak 403
+  const qStrictRad = async (sql) => {
+    if (/FROM user_list/i.test(sql)) return { rows: [{ id: 9, username: 'Budi', NIP: USER.nip, instansi_id: 'bapperida' }] };
+    if (/FROM lokasiabsen/i.test(sql)) return { rows: [{ nama: 'Kantor Bapperida', latitude: -9.648769, longitude: 119.389232, radius: 28, hari: hariIni }] };
+    return { rows: [] };
+  };
+  const rRad = await call(app(USER, qStrictRad), 'POST', '/api/stitch/absen', {
+    nip: USER.nip, jenis: 'MASUK', koordinat: '-9.64917,119.389232', akurasi: 50,
+  });
+  assert.equal(rRad.status, 403);
+  assert.equal(rRad.body.kode_tolak, 'LOKASI_TIDAK_VALID');
+});
