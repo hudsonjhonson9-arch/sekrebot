@@ -462,3 +462,73 @@ test('POST /absen mendukung MASUK LEMBUR dan PULANG LEMBUR terpisah dari presens
   assert.equal(rEnd.status, 200);
   assert.equal(rEnd.body.record['Jenis Absen'], 'PULANG LEMBUR');
 });
+
+test('POST /keterangan idempotent dengan request_id dan menolak keterangan ganda / bentrok absen', async () => {
+  // 1. Retry request_id yang sama -> 200 deduplicated tanpa INSERT baru
+  const qDup = async (sql) => {
+    if (/FROM user_list/i.test(sql)) return { rows: [{ id: 9, username: 'Budi', NIP: USER.nip, instansi_id: 'bapperida' }] };
+    if (/FROM ket_temp WHERE request_id = \$1/i.test(sql)) return { rows: [{ ID_Ket: 'IZN_1', Status: 'PENDING' }] };
+    return { rows: [] };
+  };
+  const rDup = await call(app(USER, qDup), 'POST', '/api/stitch/keterangan', {
+    nip: USER.nip, jenis: 'IZIN', tgl_mulai: '2026-12-08', tgl_selesai: '2026-12-08',
+    keterangan: 'Keperluan keluarga', request_id: 'req_ket_12345678',
+  });
+  assert.equal(rDup.status, 200);
+  assert.equal(rDup.body.deduplicated, true);
+
+  // 2. Sudah ada keterangan aktif (PENDING / DISETUJUI) pada tanggal sama -> 409
+  const qOverlap = async (sql) => {
+    if (/FROM user_list/i.test(sql)) return { rows: [{ id: 9, username: 'Budi', NIP: USER.nip, instansi_id: 'bapperida' }] };
+    if (/FROM ket_temp/i.test(sql) && /NOT IN \('DITOLAK', 'BATAL'\)/i.test(sql)) {
+      return { rows: [{ jenis: 'IZIN', status: 'PENDING', mulai: '2026-12-08', selesai: '2026-12-08' }] };
+    }
+    return { rows: [] };
+  };
+  const rOverlap = await call(app(USER, qOverlap), 'POST', '/api/stitch/keterangan', {
+    nip: USER.nip, jenis: 'SAKIT', tgl_mulai: '2026-12-08', tgl_selesai: '2026-12-08',
+    keterangan: 'Demam',
+  });
+  assert.equal(rOverlap.status, 409);
+  assert.match(rOverlap.body.message, /Sudah ada keterangan IZIN/i);
+
+  // 3. Sudah absen MASUK pada tanggal sama -> 409
+  const qLogged = async (sql) => {
+    if (/FROM user_list/i.test(sql)) return { rows: [{ id: 9, username: 'Budi', NIP: USER.nip, instansi_id: 'bapperida' }] };
+    if (/FROM "Log_Absen"/i.test(sql)) return { rows: [{ tanggal: '2026-12-08', jenis: 'MASUK' }] };
+    return { rows: [] };
+  };
+  const rLogged = await call(app(USER, qLogged), 'POST', '/api/stitch/keterangan', {
+    nip: USER.nip, jenis: 'IZIN', tgl_mulai: '2026-12-08', tgl_selesai: '2026-12-08',
+    keterangan: 'Izin',
+  });
+  assert.equal(rLogged.status, 409);
+  assert.match(rLogged.body.message, /sudah tercatat MASUK/i);
+});
+
+test('POST /absen ditolak 409 jika sudah ada keterangan PENDING/DISETUJUI di ket_temp atau keterangan di Log_Absen', async () => {
+  // 1. Keterangan PENDING di ket_temp memblokir absen
+  const qPending = async (sql) => {
+    if (/FROM user_list/i.test(sql)) return { rows: [{ id: 9, username: 'Budi', NIP: USER.nip, instansi_id: 'bapperida' }] };
+    if (/FROM ket_temp/i.test(sql)) return { rows: [{ jenis: 'IZIN', status: 'PENDING' }] };
+    return { rows: [] };
+  };
+  const r1 = await call(app(USER, qPending), 'POST', '/api/stitch/absen', {
+    nip: USER.nip, jenis: 'MASUK', koordinat: '-9.63,119.41', akurasi: 10,
+  });
+  assert.equal(r1.status, 409);
+  assert.match(r1.body.message, /IZIN \(PENDING\)/i);
+
+  // 2. Keterangan langsung di Log_Absen (SAKIT) memblokir absen
+  const qLogKet = async (sql) => {
+    if (/FROM user_list/i.test(sql)) return { rows: [{ id: 9, username: 'Budi', NIP: USER.nip, instansi_id: 'bapperida' }] };
+    if (/FROM ket_temp/i.test(sql)) return { rows: [] };
+    if (/FROM "Log_Absen"/i.test(sql)) return { rows: [{ 'Jenis Absen': 'SAKIT' }] };
+    return { rows: [] };
+  };
+  const r2 = await call(app(USER, qLogKet), 'POST', '/api/stitch/absen', {
+    nip: USER.nip, jenis: 'MASUK', koordinat: '-9.63,119.41', akurasi: 10,
+  });
+  assert.equal(r2.status, 409);
+  assert.match(r2.body.message, /SAKIT/i);
+});

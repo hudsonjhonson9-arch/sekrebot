@@ -313,20 +313,29 @@ export function createStitchApiRouter(deps = {}) {
         }
       }
 
-      // Cek apakah hari ini ada keterangan (IZIN / SAKIT / CUTI / DL / TUGAS / TUBEL) yang disetujui
+      // Cek apakah hari ini ada keterangan aktif (PENDING atau DISETUJUI: IZIN / SAKIT / CUTI / DL / TUGAS / TUBEL)
       const ketToday = (await query(`
-        SELECT "Jenis Absen" AS jenis FROM ket_temp
-        WHERE "NIP" = $1 AND UPPER("Status") = 'DISETUJUI'
-          AND ("Tanggal" = $2 OR ($2 BETWEEN "tgl_mulai" AND "tgl_selesai"))
+        SELECT "Jenis Absen" AS jenis, COALESCE("Status", 'PENDING') AS status FROM ket_temp
+        WHERE "NIP" = $1 AND UPPER(COALESCE("Status", 'PENDING')) NOT IN ('DITOLAK', 'BATAL')
+          AND (
+            "Tanggal" = $2
+            OR (COALESCE(NULLIF("tgl_mulai", ''), "Tanggal") <= $2 AND COALESCE(NULLIF("tgl_selesai", ''), NULLIF("tgl_mulai", ''), "Tanggal") >= $2)
+          )
         LIMIT 1
       `, [u.NIP, tanggal])).rows[0];
       if (ketToday) {
-        return res.status(409).json({ ok: false, message: `Tidak dapat presensi karena status hari ini adalah ${String(ketToday.jenis).toUpperCase()}.` });
+        const jKet = String(ketToday.jenis || 'KETERANGAN').toUpperCase();
+        const stKet = String(ketToday.status || 'PENDING').toUpperCase();
+        return res.status(409).json({ ok: false, message: `Tidak dapat presensi karena sudah ada keterangan ${jKet} (${stKet}) pada tanggal ${tanggal}.` });
       }
 
       // Urutan & duplikasi: 1x masuk, pulang hanya setelah masuk, 1x pulang;
       // lembur (MASUK LEMBUR / PULANG LEMBUR) terpisah agar tidak bentrok dengan presensi reguler.
       const todays = (await query('SELECT "Jenis Absen" FROM "Log_Absen" WHERE "NIP" = $1 AND "Tanggal" = $2', [u.NIP, tanggal])).rows.map(r => String(r['Jenis Absen']).toUpperCase());
+      const ketInLog = todays.find(j => ['IZIN', 'SAKIT', 'CUTI', 'TUGAS', 'DL', 'DINAS LUAR', 'TUBEL'].includes(j));
+      if (ketInLog && !jenis.includes('LEMBUR')) {
+        return res.status(409).json({ ok: false, message: `Tidak dapat presensi karena status hari ini sudah tercatat ${ketInLog}.` });
+      }
       const hasMasuk = todays.some(j => !j.includes('LEMBUR') && (j.includes('MASUK') || j === 'TERLAMBAT'));
       const hasPulang = todays.some(j => !j.includes('LEMBUR') && j.includes('PULANG'));
       const hasLemburMasuk = todays.some(j => j === 'MASUK LEMBUR' || j === 'LEMBUR');
@@ -699,6 +708,64 @@ export function createStitchApiRouter(deps = {}) {
       if (!userRes.rows.length) return res.status(404).json({ ok: false, message: 'Pegawai tidak ditemukan.' });
       const u = userRes.rows[0];
 
+      // 1. Idempotency by client request_id (mencegah dobel submit karena retry jaringan / klik ganda)
+      const rawReqId = String(b.request_id || '').trim();
+      const clientRequestId = /^[a-zA-Z0-9._:-]{8,120}$/.test(rawReqId) ? rawReqId : '';
+      if (clientRequestId) {
+        const dupKet = await query(
+          'SELECT * FROM ket_temp WHERE request_id = $1 AND "NIP" = $2 LIMIT 1',
+          [clientRequestId, u.NIP]
+        );
+        if (dupKet.rows.length) {
+          return res.json({
+            ok: true,
+            deduplicated: true,
+            message: 'Pengajuan keterangan sudah tercatat sebelumnya.',
+            data: dupKet.rows[0],
+          });
+        }
+      }
+
+      // 2. Tolak jika sudah ada keterangan aktif (PENDING / DISETUJUI) yang bertabrakan tanggal
+      const overlapKet = (await query(`
+        SELECT "Jenis Absen" AS jenis, COALESCE("Status", 'PENDING') AS status,
+               COALESCE(NULLIF("tgl_mulai", ''), "Tanggal") AS mulai,
+               COALESCE(NULLIF("tgl_selesai", ''), NULLIF("tgl_mulai", ''), "Tanggal") AS selesai
+        FROM ket_temp
+        WHERE "NIP" = $1
+          AND UPPER(COALESCE("Status", 'PENDING')) NOT IN ('DITOLAK', 'BATAL')
+          AND COALESCE(NULLIF("tgl_mulai", ''), "Tanggal") <= $3
+          AND COALESCE(NULLIF("tgl_selesai", ''), NULLIF("tgl_mulai", ''), "Tanggal") >= $2
+        LIMIT 1
+      `, [u.NIP, tglMulai, tglSelesai])).rows[0];
+      if (overlapKet) {
+        const jEx = String(overlapKet.jenis || 'KETERANGAN').toUpperCase();
+        const stEx = String(overlapKet.status || 'PENDING').toUpperCase();
+        const rangeEx = overlapKet.mulai === overlapKet.selesai ? overlapKet.mulai : `${overlapKet.mulai} s.d. ${overlapKet.selesai}`;
+        return res.status(409).json({
+          ok: false,
+          message: `Sudah ada keterangan ${jEx} (${stEx}) pada tanggal ${rangeEx}. Tidak dapat mengirim keterangan lagi.`,
+        });
+      }
+
+      // 3. Tolak jika pada rentang tanggal tersebut sudah tercatat presensi (MASUK/PULANG) atau keterangan lain di Log_Absen
+      //    (kecuali TANPA BERITA / ALPA / TB yang memang boleh ditimpa oleh keterangan sah)
+      const conflictLog = (await query(`
+        SELECT "Tanggal" AS tanggal, "Jenis Absen" AS jenis
+        FROM "Log_Absen"
+        WHERE "NIP" = $1
+          AND "Tanggal" BETWEEN $2 AND $3
+          AND UPPER(COALESCE("Jenis Absen", '')) NOT IN ('TANPA BERITA', 'ALPA', 'TB', '')
+        ORDER BY "Tanggal" ASC
+        LIMIT 1
+      `, [u.NIP, tglMulai, tglSelesai])).rows[0];
+      if (conflictLog) {
+        return res.status(409).json({
+          ok: false,
+          message: `Tidak dapat mengirim keterangan karena pada tanggal ${conflictLog.tanggal} sudah tercatat ${String(conflictLog.jenis).toUpperCase()}.`,
+        });
+      }
+
       // Handle file upload: prioritaskan Google Drive (0 byte ke disk lokal bila sukses),
       // fallback ke disk lokal hanya jika GAS_WEBAPP_URL belum diset atau gagal.
       if (buktiBase64) {
@@ -742,7 +809,7 @@ export function createStitchApiRouter(deps = {}) {
       const tanggal = nowWita.toISOString().slice(0, 10);
       const jam = `${String(nowWita.getUTCHours()).padStart(2, '0')}:${String(nowWita.getUTCMinutes()).padStart(2, '0')}`;
       const idKet = `${jenis.slice(0,3)}${tanggal.replace(/-/g, '')}_${nip}_${Date.now().toString().slice(-4)}`;
-      const requestId = `stitch_ket_${nip}_${Date.now()}`;
+      const requestId = clientRequestId || `stitch_ket_${nip}_${Date.now()}`;
       const statusVal = (jenis === 'IZIN') ? 'PENDING' : 'DISETUJUI';
 
       const insertSql = `
