@@ -189,9 +189,27 @@ export const MASTER_LIST_SQL =
             k.nama AS nama_kategori, b.isactive,
             TO_CHAR(b.createdat, 'YYYY-MM-DD') AS createdat,
             (SELECT MIN(ua.tahunperolehan) FROM "SIMAPO".unit_aset ua WHERE ua.barangid = b.id) AS tahun_mulai,
-            (SELECT MAX(ua.tahunperolehan) FROM "SIMAPO".unit_aset ua WHERE ua.barangid = b.id) AS tahun_selesai
+            (SELECT MAX(ua.tahunperolehan) FROM "SIMAPO".unit_aset ua WHERE ua.barangid = b.id) AS tahun_selesai,
+            COALESCE(u1.nomorinventaris, '') AS nomorinventaris,
+            COALESCE(u1.no_polisi, '') AS no_polisi,
+            COALESCE(u1.merk_type, '') AS merk_type,
+            COALESCE(u1.model_jenis, '') AS model_jenis,
+            COALESCE(u1.kondisi, '') AS kondisi,
+            u1.tahunperolehan,
+            COALESCE(u1.nama_ruangan, '') AS nama_ruangan,
+            COALESCE(u1.nama_pemegang, '') AS nama_pemegang
      FROM "SIMAPO".barang b
      LEFT JOIN "SIMAPO".kategori_barang k ON k.id = b.kategoriid
+     LEFT JOIN LATERAL (
+       SELECT ua.nomorinventaris, ua.no_polisi, ua.merk_type, ua.model_jenis, ua.kondisi, ua.tahunperolehan,
+              r.nama AS nama_ruangan, u.username AS nama_pemegang
+       FROM "SIMAPO".unit_aset ua
+       LEFT JOIN "SIMAPO".ruangan r ON r.id = ua.ruangan_id
+       LEFT JOIN public.user_list u ON u.id::text = ua.pegawai_id OR (ua.pegawai_id IS NOT NULL AND ua.pegawai_id <> '' AND u."NIP" = ua.pegawai_id)
+       WHERE ua.barangid = b.id
+       ORDER BY ua.updatedat DESC NULLS LAST, ua.id ASC
+       LIMIT 1
+     ) u1 ON true
      WHERE b.isactive = true AND b.instansi_id = $1
      ORDER BY b.nama ASC
    ) t`;

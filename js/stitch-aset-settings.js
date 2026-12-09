@@ -395,25 +395,40 @@
     return _barangList;
   }
 
+  function formatPmBarangOptionLabel(b) {
+    const nama = b.nama || b.nama_barang || b.namabarang || 'Tanpa Nama';
+    const merk = [b.merk_type, b.model_jenis].filter((x) => x && x !== '-').join(' ');
+    const nopol = b.no_polisi && b.no_polisi !== '-' ? b.no_polisi : '';
+    const inv = b.nomorinventaris || b.kodebarang || b.kode_barang || '';
+    const tahun = b.tahunperolehan || b.tahun_selesai || b.tahun_mulai || '';
+    const holder = b.nama_pemegang || b.nama_ruangan || '';
+    const details = [merk, nopol, inv, holder, tahun ? `Th.${tahun}` : ''].filter(Boolean);
+    return details.length ? `${nama} — ${details.join(' • ')}` : nama;
+  }
+
   function populateKartuPemeliharaanSelects() {
     const filterSel = d.getElementById('kpFilterBarang');
     const formSel = d.getElementById('pmBarangId');
     const items = _barangList || [];
-    const optHtml = items.map((b) => {
-      const nama = b.nama || b.nama_barang || b.namabarang || 'Tanpa Nama';
-      const kode = b.kodebarang || b.kode_barang || '';
-      return `<option value="${esc(b.id)}">${esc(nama)}${kode ? ` (${esc(kode)})` : ''}</option>`;
-    }).join('');
+    const optHtml = items.map((b) => `<option value="${esc(b.id)}">${esc(formatPmBarangOptionLabel(b))}</option>`).join('');
 
     if (filterSel) {
       const prev = filterSel.value;
       filterSel.innerHTML = '<option value="">-- Semua Barang (Cetak Semua Kartu) --</option>' + optHtml;
       if (prev) filterSel.value = prev;
+      if (w.StitchPicker) {
+        w.StitchPicker.enhanceSelect?.(filterSel, { searchable: true, placeholder: 'Cari aset, nopol, merk, pemegang...' });
+        w.StitchPicker.refresh?.(filterSel);
+      }
     }
     if (formSel) {
       const prev2 = formSel.value;
       formSel.innerHTML = '<option value="">-- Pilih Aset --</option>' + optHtml;
       if (prev2) formSel.value = prev2;
+      if (w.StitchPicker) {
+        w.StitchPicker.enhanceSelect?.(formSel, { searchable: true, placeholder: 'Cari nama aset, nopol, merk, pemegang...' });
+        w.StitchPicker.refresh?.(formSel);
+      }
     }
   }
 
@@ -421,12 +436,13 @@
     const barangId = d.getElementById('pmBarangId')?.value;
     const b = (_barangList || []).find((item) => String(item.id) === String(barangId)) || {};
     const setVal = (id, val) => { const el = d.getElementById(id); if (el) el.value = val || ''; };
-    setVal('pmPenggunaBarang', b.nama_pemegang || b.pemegang_nama || b.pemegang || '-');
+    const spekDetail = [b.merk_type, b.model_jenis, b.no_polisi, b.spesifikasi].filter((x) => x && x !== '-').join(' • ');
+    setVal('pmPenggunaBarang', b.nama_pemegang || b.pemegang_nama || b.nama_ruangan || b.pemegang || '-');
     setVal('pmKuasaPengguna', 'Kepala Badan/Dinas');
     setVal('pmKodeBarang', b.kodebarang || b.kode_barang || '');
     setVal('pmNamaBarang', b.nama || b.nama_barang || b.namabarang || b.uraian || '');
     setVal('pmNibar', b.nomorinventaris || b.kodebarang || b.nibar || '-');
-    setVal('pmSpesifikasi', b.spesifikasi || b.merk || '-');
+    setVal('pmSpesifikasi', spekDetail || '-');
   }
 
   function updatePmRowDeleteButtons() {
