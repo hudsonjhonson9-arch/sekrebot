@@ -395,6 +395,26 @@
     return _barangList;
   }
 
+  function isBmdKendaraan(b) {
+    const kode = String(b?.kodebarang || b?.kode_barang || '').trim();
+    if (kode.startsWith('1.3.2.02')) return true;
+    if (b?.no_polisi && String(b.no_polisi).trim() && String(b.no_polisi).trim() !== '-') return true;
+    const nm = String(b?.nama || b?.nama_barang || b?.namabarang || '').toLowerCase();
+    return /\b(motor|mobil|sepeda motor|kendaraan|bus|truk|pickup|pick up|minibus|station wagon)\b/.test(nm);
+  }
+
+  function matchBmdGolongan(b, gol) {
+    const g = String(gol || 'all').trim();
+    if (!g || g === 'all') return true;
+    const kode = String(b?.kodebarang || b?.kode_barang || '').trim();
+    if (g === 'kendaraan') return isBmdKendaraan(b);
+    if (g === 'non_kendaraan') return !isBmdKendaraan(b);
+    if (g === '1.3.2.other') {
+      return kode.startsWith('1.3.2') && !isBmdKendaraan(b) && !kode.startsWith('1.3.2.05') && !kode.startsWith('1.3.2.10');
+    }
+    return kode.startsWith(g);
+  }
+
   function formatPmBarangOptionLabel(b) {
     const nama = b.nama || b.nama_barang || b.namabarang || 'Tanpa Nama';
     const merk = [b.merk_type, b.model_jenis].filter((x) => x && x !== '-').join(' ');
@@ -406,30 +426,54 @@
     return details.length ? `${nama} — ${details.join(' • ')}` : nama;
   }
 
-  function populateKartuPemeliharaanSelects() {
+  function populateKartuPemeliharaanSelects(target = 'both') {
     const filterSel = d.getElementById('kpFilterBarang');
     const formSel = d.getElementById('pmBarangId');
     const items = _barangList || [];
-    const optHtml = items.map((b) => `<option value="${esc(b.id)}">${esc(formatPmBarangOptionLabel(b))}</option>`).join('');
 
-    if (filterSel) {
+    if ((target === 'both' || target === 'filter') && filterSel) {
+      const gol = d.getElementById('kpFilterGolongan')?.value || 'all';
+      const filtered = items.filter((b) => matchBmdGolongan(b, gol));
       const prev = filterSel.value;
-      filterSel.innerHTML = '<option value="">-- Semua Barang (Cetak Semua Kartu) --</option>' + optHtml;
-      if (prev) filterSel.value = prev;
+      filterSel.innerHTML = `<option value="">-- Semua Barang (${filtered.length} aset) --</option>` +
+        filtered.map((b) => `<option value="${esc(b.id)}">${esc(formatPmBarangOptionLabel(b))}</option>`).join('');
+      filterSel.value = filtered.some((b) => String(b.id) === String(prev)) ? prev : '';
       if (w.StitchPicker) {
         w.StitchPicker.enhanceSelect?.(filterSel, { searchable: true, placeholder: 'Cari aset, nopol, merk, pemegang...' });
         w.StitchPicker.refresh?.(filterSel);
       }
     }
-    if (formSel) {
+    if ((target === 'both' || target === 'form') && formSel) {
+      const gol2 = d.getElementById('pmFilterGolongan')?.value || 'all';
+      const filtered2 = items.filter((b) => matchBmdGolongan(b, gol2));
       const prev2 = formSel.value;
-      formSel.innerHTML = '<option value="">-- Pilih Aset --</option>' + optHtml;
-      if (prev2) formSel.value = prev2;
+      formSel.innerHTML = `<option value="">-- Pilih Aset (${filtered2.length} tersedia) --</option>` +
+        filtered2.map((b) => `<option value="${esc(b.id)}">${esc(formatPmBarangOptionLabel(b))}</option>`).join('');
+      formSel.value = filtered2.some((b) => String(b.id) === String(prev2)) ? prev2 : '';
       if (w.StitchPicker) {
         w.StitchPicker.enhanceSelect?.(formSel, { searchable: true, placeholder: 'Cari nama aset, nopol, merk, pemegang...' });
         w.StitchPicker.refresh?.(formSel);
       }
     }
+    if (target === 'both' && w.StitchPicker) {
+      ['kpFilterGolongan', 'pmFilterGolongan'].forEach((id) => {
+        const el = d.getElementById(id);
+        if (el) {
+          w.StitchPicker.enhanceSelect?.(el, { searchable: false });
+          w.StitchPicker.refresh?.(el);
+        }
+      });
+    }
+  }
+
+  function onKpGolonganChange() {
+    populateKartuPemeliharaanSelects('filter');
+    filterKartuPemeliharaan();
+  }
+
+  function onPmGolonganChange() {
+    populateKartuPemeliharaanSelects('form');
+    onPmBarangChange();
   }
 
   function onPmBarangChange() {
@@ -663,10 +707,18 @@
     const el = d.getElementById('adminPemeliharaanList');
     if (!el) return;
     const data = _allPemeliharaanData || [];
+    const golongan = d.getElementById('kpFilterGolongan')?.value || 'all';
     const barangId = d.getElementById('kpFilterBarang')?.value || '';
     const tahun = d.getElementById('kpFilterTahun')?.value || '';
 
     let filtered = data.slice();
+    if (golongan && golongan !== 'all') {
+      const byId = new Map((_barangList || []).map((b) => [String(b.id), b]));
+      filtered = filtered.filter((item) => {
+        const b = byId.get(String(item.barang_id || item.barangid)) || item;
+        return matchBmdGolongan(b, golongan);
+      });
+    }
     if (barangId) {
       filtered = filtered.filter((item) => String(item.barang_id || item.barangid) === String(barangId));
     }
@@ -2027,6 +2079,8 @@
     filterKartuPemeliharaan,
     toggleFormPemeliharaan,
     onPmBarangChange,
+    onKpGolonganChange,
+    onPmGolonganChange,
     addPemeliharaanRow,
     removePemeliharaanRow,
     updatePmTotalBiaya,

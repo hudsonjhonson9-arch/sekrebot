@@ -401,6 +401,20 @@
 
     <!-- Toolbar Filter & Aksi -->
     <div class="p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/30 flex flex-wrap items-end gap-3">
+      <div class="flex flex-col gap-1 w-full sm:w-56">
+        <label for="kpFilterGolongan" class="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Golongan BMD (Permen 108/47)</label>
+        <select id="kpFilterGolongan" onchange="window.AsetSettings?.onKpGolonganChange()" class="h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/40 text-xs font-semibold text-on-surface outline-none focus:border-[#2563eb]">
+          <option value="all">Semua Golongan BMD</option>
+          <option value="kendaraan">Kendaraan / Alat Angkutan (1.3.2.02)</option>
+          <option value="non_kendaraan">Non-Kendaraan (Selain Angkutan)</option>
+          <option value="1.3.2.05">Alat Kantor &amp; RT (1.3.2.05 • KIB B)</option>
+          <option value="1.3.2.10">Komputer &amp; IT (1.3.2.10 • KIB B)</option>
+          <option value="1.3.2.other">Peralatan &amp; Mesin Lainnya (1.3.2)</option>
+          <option value="1.3.3">Gedung &amp; Bangunan (1.3.3 • KIB C)</option>
+          <option value="1.3.4">Jalan, Irigasi &amp; Jaringan (1.3.4 • KIB D)</option>
+          <option value="1.3.5">Aset Tetap Lainnya (1.3.5 • KIB E)</option>
+        </select>
+      </div>
       <div class="flex flex-col gap-1 flex-1 min-w-[220px]">
         <label for="kpFilterBarang" class="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Pilih Aset / Barang</label>
         <select id="kpFilterBarang" onchange="window.AsetSettings?.filterKartuPemeliharaan()" class="h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/40 text-xs font-semibold text-on-surface outline-none focus:border-[#2563eb]">
@@ -440,11 +454,27 @@
         <span>Form Catat Riwayat Pemeliharaan</span>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div class="md:col-span-2">
-          <label for="pmBarangId" class="block text-[11px] font-bold text-on-surface-variant mb-1">Pilih Barang *</label>
-          <select id="pmBarangId" onchange="window.AsetSettings?.onPmBarangChange()" class="w-full h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/40 text-xs font-semibold text-on-surface outline-none focus:border-[#2563eb]">
-            <option value="">-- Pilih Aset --</option>
-          </select>
+        <div class="md:col-span-2 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <div class="sm:col-span-4">
+            <label for="pmFilterGolongan" class="block text-[11px] font-bold text-on-surface-variant mb-1">Filter Golongan BMD</label>
+            <select id="pmFilterGolongan" onchange="window.AsetSettings?.onPmGolonganChange()" class="w-full h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/40 text-xs font-semibold text-on-surface outline-none focus:border-[#2563eb]">
+              <option value="all">Semua Golongan BMD</option>
+              <option value="kendaraan">Kendaraan / Alat Angkutan (1.3.2.02)</option>
+              <option value="non_kendaraan">Non-Kendaraan (Selain Angkutan)</option>
+              <option value="1.3.2.05">Alat Kantor &amp; RT (1.3.2.05)</option>
+              <option value="1.3.2.10">Komputer &amp; IT (1.3.2.10)</option>
+              <option value="1.3.2.other">Peralatan &amp; Mesin Lainnya</option>
+              <option value="1.3.3">Gedung &amp; Bangunan (KIB C)</option>
+              <option value="1.3.4">Jalan, Irigasi &amp; Jaringan (KIB D)</option>
+              <option value="1.3.5">Aset Tetap Lainnya (KIB E)</option>
+            </select>
+          </div>
+          <div class="sm:col-span-8">
+            <label for="pmBarangId" class="block text-[11px] font-bold text-on-surface-variant mb-1">Pilih Barang *</label>
+            <select id="pmBarangId" onchange="window.AsetSettings?.onPmBarangChange()" class="w-full h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/40 text-xs font-semibold text-on-surface outline-none focus:border-[#2563eb]">
+              <option value="">-- Pilih Aset --</option>
+            </select>
+          </div>
         </div>
         <div>
           <label for="pmPenggunaBarang" class="block text-[11px] font-bold text-on-surface-variant mb-1">Pengguna Barang (Pemegang Aset)</label>
@@ -1865,6 +1895,6 @@
 <script src="js/lib/docxtemplater.min.js"></script>
 <script src="js/stitch-pickers.js"></script>
 <script src="js/stitch-aset-bast-kir.js?v=20261126"></script>
-<script src="js/stitch-aset-settings.js?v=20261209"></script>
+<script src="js/stitch-aset-settings.js?v=20261209b"></script>
 
 </body></html>
