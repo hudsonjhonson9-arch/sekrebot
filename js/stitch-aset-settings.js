@@ -376,6 +376,25 @@
   /* ── TAB 2: KARTU PEMELIHARAAN ASET (PERMENDAGRI NO. 47) ─────────────── */
   let _allPemeliharaanData = [];
   let _pemeliharaanEditId = null;
+  let _pemeliharaanBatchBarangId = null;
+  let _pemeliharaanDeletedIds = [];
+  let _pmSort = { key: 'tgl_pemeliharaan', dir: 'desc' };
+
+  function pmTodayWita() {
+    return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  }
+
+  function pmNormalizeDate(raw) {
+    if (!raw) return pmTodayWita();
+    const s = String(raw).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    // Jika ISO UTC timestamp (mis. 2026-06-25T16:00:00.000Z), konversi ke WITA (+8 jam)
+    if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+      const ms = Date.parse(s);
+      if (Number.isFinite(ms)) return new Date(ms + 8 * 3600000).toISOString().slice(0, 10);
+    }
+    return s.slice(0, 10);
+  }
 
   async function ensureBarangListForPm() {
     if (_barangList.length) return _barangList;
@@ -510,14 +529,15 @@
     if (el) el.textContent = total.toLocaleString('id-ID');
   }
 
-  function addPemeliharaanRow(initialData) {
+  function addPemeliharaanRow(initialData, opts = {}) {
     const container = d.getElementById('pmRowsContainer');
-    if (!container) return;
-    const today = new Date().toISOString().slice(0, 10);
+    if (!container) return null;
     const data = initialData || {};
-    const tglVal = String(data.tgl_pemeliharaan || data.tanggal || today).slice(0, 10);
+    const tglVal = pmNormalizeDate(data.tgl_pemeliharaan || data.tanggal || pmTodayWita());
+    const rowId = opts.asCopy ? '' : String(data.id || '');
     const row = d.createElement('div');
-    row.className = 'pm-maintenance-row grid grid-cols-1 md:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/30';
+    row.dataset.pmRowId = rowId;
+    row.className = 'pm-maintenance-row grid grid-cols-1 md:grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/30 transition-all';
     row.innerHTML = `
       <div class="md:col-span-2">
         <input type="date" class="pm-row-tgl w-full h-9 px-2.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs font-mono text-on-surface" value="${esc(tglVal)}" title="Tanggal Pemeliharaan">
@@ -534,37 +554,91 @@
       <div class="md:col-span-1">
         <input type="text" class="pm-row-kontrak w-full h-9 px-2 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface" value="${esc(data.bentuk_kontrak || data.kontrak || '')}" placeholder="Kontrak" title="Bentuk Kontrak">
       </div>
-      <div class="md:col-span-2 flex items-center gap-1.5">
+      <div class="md:col-span-2 flex items-center gap-1">
         <input type="text" class="pm-row-ket w-full h-9 px-2.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface" value="${esc(data.keterangan || '')}" placeholder="Ket..." title="Keterangan">
-        <button type="button" class="pm-row-del h-9 w-9 shrink-0 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 flex items-center justify-center cursor-pointer" onclick="window.AsetSettings?.removePemeliharaanRow(this)" title="Hapus Baris">
-          <span class="material-symbols-outlined text-[16px]">delete</span>
+        <button type="button" class="h-9 w-8 shrink-0 rounded-lg bg-blue-500/12 hover:bg-blue-500/20 text-primary flex items-center justify-center cursor-pointer" onclick="window.AsetSettings?.duplicatePemeliharaanRow(this)" title="Salin baris ini">
+          <span class="material-symbols-outlined text-[15px]">content_copy</span>
+        </button>
+        <button type="button" class="pm-row-del h-9 w-8 shrink-0 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 flex items-center justify-center cursor-pointer" onclick="window.AsetSettings?.removePemeliharaanRow(this)" title="Hapus Baris">
+          <span class="material-symbols-outlined text-[15px]">delete</span>
         </button>
       </div>
     `;
-    container.appendChild(row);
+    if (opts.insertAfter && opts.insertAfter.parentNode === container) {
+      opts.insertAfter.insertAdjacentElement('afterend', row);
+    } else {
+      container.appendChild(row);
+    }
+    const tglInp = row.querySelector('.pm-row-tgl');
+    if (tglInp && w.StitchPicker && typeof w.StitchPicker.enhanceDate === 'function') {
+      w.StitchPicker.enhanceDate(tglInp, { placeholder: 'Pilih tanggal' });
+    }
     updatePmRowDeleteButtons();
     updatePmTotalBiaya();
+    return row;
+  }
+
+  function readPmRowData(rowEl) {
+    if (!rowEl) return {};
+    return {
+      id: rowEl.dataset.pmRowId || '',
+      tgl_pemeliharaan: rowEl.querySelector('.pm-row-tgl')?.value || pmTodayWita(),
+      jenis_pemeliharaan: (rowEl.querySelector('.pm-row-jenis')?.value || '').trim(),
+      biaya: rowEl.querySelector('.pm-row-biaya')?.value || '',
+      nama_penyedia: (rowEl.querySelector('.pm-row-penyedia')?.value || '').trim(),
+      bentuk_kontrak: (rowEl.querySelector('.pm-row-kontrak')?.value || '').trim(),
+      keterangan: (rowEl.querySelector('.pm-row-ket')?.value || '').trim(),
+    };
+  }
+
+  function duplicatePemeliharaanRow(btn) {
+    const srcRow = btn?.closest?.('.pm-maintenance-row');
+    if (!srcRow) return;
+    const newRow = addPemeliharaanRow(readPmRowData(srcRow), { asCopy: true, insertAfter: srcRow });
+    if (newRow) {
+      newRow.classList.add('ring-2', 'ring-primary/40');
+      setTimeout(() => newRow.classList.remove('ring-2', 'ring-primary/40'), 900);
+      newRow.querySelector('.pm-row-jenis')?.focus();
+    }
+  }
+
+  function copyLastPemeliharaanRow() {
+    const container = d.getElementById('pmRowsContainer');
+    if (!container) return;
+    const rows = container.querySelectorAll('.pm-maintenance-row');
+    const last = rows.length ? rows[rows.length - 1] : null;
+    const newRow = addPemeliharaanRow(last ? readPmRowData(last) : {}, { asCopy: true });
+    if (newRow) {
+      newRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      newRow.querySelector('.pm-row-jenis')?.focus();
+    }
   }
 
   function removePemeliharaanRow(btn) {
     const row = btn?.closest?.('.pm-maintenance-row');
     if (row) {
+      const existingId = String(row.dataset.pmRowId || '').trim();
+      if (existingId && !_pemeliharaanDeletedIds.includes(existingId)) {
+        _pemeliharaanDeletedIds.push(existingId);
+      }
       row.remove();
       updatePmRowDeleteButtons();
       updatePmTotalBiaya();
     }
   }
 
-  function setModePemeliharaan(idBaris) {
+  function setModePemeliharaan(idBaris, batchBarangId = null) {
     _pemeliharaanEditId = idBaris || null;
-    const editing = !!_pemeliharaanEditId;
+    _pemeliharaanBatchBarangId = batchBarangId || null;
+    if (!batchBarangId) _pemeliharaanDeletedIds = [];
+    const editing = !!(_pemeliharaanEditId || _pemeliharaanBatchBarangId);
     const judul = d.getElementById('pemeliharaanFormTitle');
     const tombol = d.getElementById('btnSavePemeliharaan');
     if (judul) {
-      judul.innerHTML = `<span class="material-symbols-outlined text-[16px]">${editing ? 'edit' : 'add_circle'}</span><span>${editing ? 'Ubah Riwayat Pemeliharaan' : 'Form Catat Riwayat Pemeliharaan'}</span>`;
+      judul.innerHTML = `<span class="material-symbols-outlined text-[16px]">${editing ? 'edit_note' : 'add_circle'}</span><span>${_pemeliharaanBatchBarangId ? 'Edit Semua Baris Kartu Pemeliharaan' : (editing ? 'Ubah Riwayat Pemeliharaan' : 'Form Catat Riwayat Pemeliharaan')}</span>`;
     }
     if (tombol) {
-      tombol.innerHTML = `<span class="material-symbols-outlined text-[16px]">save</span><span>${editing ? 'Simpan Perubahan' : 'Simpan Pemeliharaan'}</span>`;
+      tombol.innerHTML = `<span class="material-symbols-outlined text-[16px]">save</span><span>${editing ? 'Simpan Perubahan Kartu' : 'Simpan Pemeliharaan'}</span>`;
     }
   }
 
@@ -580,12 +654,12 @@
         ? '<span class="material-symbols-outlined text-[17px]">close</span><span>Tutup Form</span>'
         : '<span class="material-symbols-outlined text-[17px]">add</span><span>Catat Pemeliharaan</span>';
     }
-    if (!willOpen && _pemeliharaanEditId) setModePemeliharaan(null);
+    if (!willOpen && (_pemeliharaanEditId || _pemeliharaanBatchBarangId)) setModePemeliharaan(null, null);
     if (willOpen) {
       await ensureBarangListForPm();
       populateKartuPemeliharaanSelects();
       const container = d.getElementById('pmRowsContainer');
-      if (container && !_pemeliharaanEditId) {
+      if (container && !_pemeliharaanEditId && !_pemeliharaanBatchBarangId) {
         container.innerHTML = '';
         addPemeliharaanRow();
       }
@@ -598,20 +672,16 @@
     const rows = [];
     if (container) {
       container.querySelectorAll('.pm-maintenance-row').forEach((r) => {
-        const tgl = r.querySelector('.pm-row-tgl')?.value || new Date().toISOString().slice(0, 10);
-        const jenis = (r.querySelector('.pm-row-jenis')?.value || '').trim();
-        const biaya = parseFloat(r.querySelector('.pm-row-biaya')?.value) || 0;
-        const penyedia = (r.querySelector('.pm-row-penyedia')?.value || '').trim();
-        const kontrak = (r.querySelector('.pm-row-kontrak')?.value || '').trim();
-        const ket = (r.querySelector('.pm-row-ket')?.value || '').trim();
-        if (jenis) {
+        const dRow = readPmRowData(r);
+        if (dRow.jenis_pemeliharaan) {
           rows.push({
-            tgl_pemeliharaan: tgl,
-            jenis_pemeliharaan: jenis,
-            biaya,
-            nama_penyedia: penyedia,
-            bentuk_kontrak: kontrak,
-            keterangan: ket,
+            id: dRow.id || undefined,
+            tgl_pemeliharaan: pmNormalizeDate(dRow.tgl_pemeliharaan),
+            jenis_pemeliharaan: dRow.jenis_pemeliharaan,
+            biaya: parseFloat(dRow.biaya) || 0,
+            nama_penyedia: dRow.nama_penyedia,
+            bentuk_kontrak: dRow.bentuk_kontrak,
+            keterangan: dRow.keterangan,
           });
         }
       });
@@ -620,18 +690,21 @@
       w.Swal?.fire('Perhatian', 'Pilih barang terlebih dahulu.', 'warning');
       return;
     }
-    if (!rows.length) {
+    const isBatch = Boolean(_pemeliharaanBatchBarangId);
+    if (!rows.length && (!isBatch || !_pemeliharaanDeletedIds.length)) {
       w.Swal?.fire('Perhatian', 'Isi minimal 1 jenis pemeliharaan.', 'warning');
       return;
     }
-    const editing = _pemeliharaanEditId;
-    if (editing && rows.length > 1) {
-      w.Swal?.fire('Perhatian', 'Mode ubah hanya menerima satu baris. Hapus baris tambahan terlebih dahulu.', 'warning');
-      return;
-    }
 
-    const endpoint = editing ? '/api/simapo/pemeliharaan-update' : '/api/simapo/pemeliharaan';
-    const payload = editing ? { id: editing, barang_id: barangId, items: rows } : { barang_id: barangId, items: rows };
+    const endpoint = isBatch
+      ? '/api/simapo/pemeliharaan-batch'
+      : (_pemeliharaanEditId ? '/api/simapo/pemeliharaan-update' : '/api/simapo/pemeliharaan');
+    const payload = isBatch
+      ? { barang_id: barangId, items: rows, deleted_ids: _pemeliharaanDeletedIds }
+      : (_pemeliharaanEditId ? { id: _pemeliharaanEditId, barang_id: barangId, items: rows } : { barang_id: barangId, items: rows });
+
+    const btn = d.getElementById('btnSavePemeliharaan');
+    if (btn) btn.disabled = true;
     try {
       const r = await fetch(endpoint, {
         method: 'POST',
@@ -640,12 +713,52 @@
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(j.message || `HTTP ${r.status}`);
-      setModePemeliharaan(null);
+      setModePemeliharaan(null, null);
       await toggleFormPemeliharaan(false);
-      w.Swal?.fire({ icon: 'success', title: 'Tersimpan', text: editing ? 'Data pemeliharaan berhasil diubah.' : 'Data pemeliharaan berhasil disimpan.' });
+      w.Swal?.fire({ icon: 'success', title: 'Tersimpan', text: j.message || 'Data pemeliharaan berhasil disimpan.' });
       loadPemeliharaan(true);
     } catch (err) {
       w.Swal?.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err?.message || 'Koneksi terganggu.' });
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function editKartuPemeliharaan(barangId, focusRowId = null) {
+    const bId = String(barangId || '');
+    const cardItems = (_allPemeliharaanData || []).filter((x) => String(x.barang_id || x.barangid) === bId);
+    if (!cardItems.length) {
+      w.Swal?.fire('Tidak Ditemukan', 'Belum ada baris pemeliharaan pada kartu ini.', 'warning');
+      return;
+    }
+    _pemeliharaanDeletedIds = [];
+    setModePemeliharaan(null, bId);
+    await toggleFormPemeliharaan(true);
+    const golSel = d.getElementById('pmFilterGolongan');
+    if (golSel && golSel.value !== 'all') {
+      golSel.value = 'all';
+      populateKartuPemeliharaanSelects('form');
+    }
+    const sel = d.getElementById('pmBarangId');
+    if (sel) {
+      sel.value = bId;
+      if (w.StitchPicker) w.StitchPicker.refresh?.(sel);
+      onPmBarangChange();
+    }
+    const container = d.getElementById('pmRowsContainer');
+    let focusEl = null;
+    if (container) {
+      container.innerHTML = '';
+      cardItems.forEach((it) => {
+        const rEl = addPemeliharaanRow(it);
+        if (focusRowId && String(it.id) === String(focusRowId)) focusEl = rEl;
+      });
+    }
+    d.getElementById('pemeliharaanFormWrap')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (focusEl) {
+      focusEl.classList.add('ring-2', 'ring-primary');
+      setTimeout(() => focusEl.classList.remove('ring-2', 'ring-primary'), 1800);
+      focusEl.querySelector('.pm-row-jenis')?.focus();
     }
   }
 
@@ -655,19 +768,7 @@
       w.Swal?.fire('Tidak Ditemukan', 'Data pemeliharaan tidak ditemukan.', 'warning');
       return;
     }
-    setModePemeliharaan(item.id);
-    await toggleFormPemeliharaan(true);
-    const sel = d.getElementById('pmBarangId');
-    if (sel) {
-      sel.value = item.barang_id || item.barangid || '';
-      onPmBarangChange();
-    }
-    const container = d.getElementById('pmRowsContainer');
-    if (container) {
-      container.innerHTML = '';
-      addPemeliharaanRow(item);
-    }
-    d.getElementById('pemeliharaanFormWrap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return editKartuPemeliharaan(item.barang_id || item.barangid, item.id);
   }
 
   async function deletePemeliharaan(id) {
@@ -701,6 +802,37 @@
     } catch (err) {
       w.Swal?.fire({ icon: 'error', title: 'Gagal Menghapus', text: err?.message || 'Koneksi terganggu.' });
     }
+  }
+
+  function sortKartuPemeliharaan(key) {
+    if (_pmSort.key === key) {
+      _pmSort.dir = _pmSort.dir === 'asc' ? 'desc' : 'asc';
+    } else {
+      _pmSort = { key, dir: key === 'tgl_pemeliharaan' || key === 'biaya' ? 'desc' : 'asc' };
+    }
+    filterKartuPemeliharaan();
+  }
+
+  function _sortPmList(list) {
+    const { key, dir } = _pmSort;
+    const mul = dir === 'asc' ? 1 : -1;
+    return list.slice().sort((a, b) => {
+      if (key === 'biaya') return ((Number(a.biaya) || 0) - (Number(b.biaya) || 0)) * mul;
+      if (key === 'tgl_pemeliharaan') {
+        const da = pmNormalizeDate(a.tgl_pemeliharaan || a.tanggal || '');
+        const db = pmNormalizeDate(b.tgl_pemeliharaan || b.tanggal || '');
+        return da.localeCompare(db) * mul;
+      }
+      const va = String(a[key] || '').toLowerCase();
+      const vb = String(b[key] || '').toLowerCase();
+      return va.localeCompare(vb, 'id') * mul;
+    });
+  }
+
+  function _pmSortTh(key, label, extraCls = '') {
+    const active = _pmSort.key === key;
+    const arrow = active ? (_pmSort.dir === 'asc' ? '↑' : '↓') : '↕';
+    return `<th class="px-3 py-2.5 ${extraCls}"><button type="button" onclick="window.AsetSettings?.sortKartuPemeliharaan('${key}')" class="inline-flex items-center gap-1 font-bold uppercase tracking-wider cursor-pointer hover:text-primary transition-colors ${active ? 'text-primary' : ''}"><span>${label}</span><span class="text-[11px] font-mono opacity-80">${arrow}</span></button></th>`;
   }
 
   function filterKartuPemeliharaan() {
@@ -748,31 +880,31 @@
     });
 
     el.innerHTML = Object.keys(groups).map((bId) => {
-      const list = groups[bId];
+      const list = _sortPmList(groups[bId]);
       const bInfo = (_barangList || []).find((x) => String(x.id) === String(bId)) || {};
       const namaBarang = bInfo.nama || bInfo.nama_barang || list[0].nama_barang || list[0].namabarang || 'Barang';
       const kodeBarang = bInfo.kodebarang || list[0].kodebarang || '—';
-      const spesifikasi = bInfo.spesifikasi || bInfo.merk || list[0].spesifikasi || '-';
+      const spesifikasi = [bInfo.merk_type, bInfo.model_jenis, bInfo.no_polisi, bInfo.spesifikasi || list[0].spesifikasi].filter((x) => x && x !== '-').join(' • ') || '-';
       const nibar = bInfo.nomorinventaris || list[0].nomorinventaris || '—';
-      const penggunaBarang = bInfo.nama_pemegang || list[0].nama_pemegang || bInfo.pemegang || '-';
+      const penggunaBarang = bInfo.nama_pemegang || list[0].nama_pemegang || bInfo.nama_ruangan || '-';
       const kuasaPenggunaBarang = 'Kepala Badan/Dinas';
 
       let totalBiaya = 0;
       const rowsHtml = list.map((item, idx) => {
         const biaya = Number(item.biaya) || 0;
         totalBiaya += biaya;
-        const tgl = String(item.tgl_pemeliharaan || item.tanggal || '—').slice(0, 10);
+        const tgl = pmNormalizeDate(item.tgl_pemeliharaan || item.tanggal || '');
         return `
           <tr class="border-b border-outline-variant/25 hover:bg-surface-container-low/60">
             <td class="px-3 py-2.5 text-center font-mono tabular-nums text-xs text-on-surface-variant">${idx + 1}</td>
-            <td class="px-3 py-2.5 whitespace-nowrap font-mono tabular-nums text-xs text-on-surface">${esc(tgl)}</td>
+            <td class="px-3 py-2.5 whitespace-nowrap font-mono tabular-nums text-xs text-on-surface">${esc(tgl || '—')}</td>
             <td class="px-3 py-2.5 text-xs font-bold text-on-surface">${esc(item.jenis_pemeliharaan || item.jenis || '—')}</td>
             <td class="px-3 py-2.5 text-right font-mono tabular-nums text-xs font-bold text-primary whitespace-nowrap">${esc(formatRp(biaya))}</td>
             <td class="px-3 py-2.5 text-xs text-on-surface-variant">${esc(item.nama_penyedia || item.penyedia || '—')}</td>
             <td class="px-3 py-2.5 text-xs text-on-surface-variant">${esc(item.bentuk_kontrak || item.kontrak || '—')}</td>
             <td class="px-3 py-2.5 text-xs text-on-surface-variant">${esc(item.keterangan || '—')}</td>
             <td class="px-3 py-2.5 text-right whitespace-nowrap print-hide-col">
-              <button type="button" onclick="window.AsetSettings?.editPemeliharaan('${esc(item.id)}')" title="Ubah riwayat ini" class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-surface-container-low hover:bg-surface-container-high text-on-surface cursor-pointer mr-1">
+              <button type="button" onclick="window.AsetSettings?.editPemeliharaan('${esc(item.id)}')" title="Edit baris ini (dan seluruh baris kartu)" class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-surface-container-low hover:bg-surface-container-high text-on-surface cursor-pointer mr-1">
                 <span class="material-symbols-outlined text-[15px]">edit</span>
               </button>
               <button type="button" onclick="window.AsetSettings?.deletePemeliharaan('${esc(item.id)}')" title="Hapus riwayat ini" class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 cursor-pointer">
@@ -784,9 +916,15 @@
 
       return `
         <div class="kartu-pm-card rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm">
-          <div class="text-center mb-4">
-            <div class="text-sm font-extrabold uppercase tracking-wider text-on-surface">KARTU PEMELIHARAAN</div>
-            <div class="text-[11px] font-mono font-bold text-primary mt-0.5">NIBAR: ${esc(nibar)}</div>
+          <div class="flex items-start justify-between gap-3 mb-4">
+            <div class="flex-1 text-center">
+              <div class="text-sm font-extrabold uppercase tracking-wider text-on-surface">KARTU PEMELIHARAAN</div>
+              <div class="text-[11px] font-mono font-bold text-primary mt-0.5">NIBAR: ${esc(nibar)}</div>
+            </div>
+            <button type="button" onclick="window.AsetSettings?.editKartuPemeliharaan('${esc(bId)}')" class="print-hide-col shrink-0 h-8 px-3 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer" title="Edit semua baris kartu aset ini sekaligus">
+              <span class="material-symbols-outlined text-[15px]">edit_note</span>
+              <span>Edit Kartu (${list.length} Baris)</span>
+            </button>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 text-xs pb-3 mb-3 border-b border-outline-variant/30">
             <div class="flex justify-between gap-2"><span class="text-on-surface-variant">Pengguna Barang:</span><span class="font-bold text-on-surface text-right">${esc(penggunaBarang)}</span></div>
@@ -800,11 +938,11 @@
               <thead>
                 <tr class="bg-surface-container-low text-on-surface-variant text-[11px] font-bold uppercase tracking-wider border-b border-outline-variant/40">
                   <th class="px-3 py-2.5 text-center w-10">No.</th>
-                  <th class="px-3 py-2.5 w-32">Tanggal</th>
-                  <th class="px-3 py-2.5">Jenis Pemeliharaan</th>
-                  <th class="px-3 py-2.5 text-right w-36">Biaya (Rp)</th>
-                  <th class="px-3 py-2.5">Nama Penyedia</th>
-                  <th class="px-3 py-2.5">Bentuk Kontrak</th>
+                  ${_pmSortTh('tgl_pemeliharaan', 'Tanggal', 'w-32')}
+                  ${_pmSortTh('jenis_pemeliharaan', 'Jenis Pemeliharaan')}
+                  ${_pmSortTh('biaya', 'Biaya (Rp)', 'text-right w-36')}
+                  ${_pmSortTh('nama_penyedia', 'Nama Penyedia')}
+                  ${_pmSortTh('bentuk_kontrak', 'Bentuk Kontrak')}
                   <th class="px-3 py-2.5">Ket.</th>
                   <th class="px-3 py-2.5 text-right w-24 print-hide-col">Aksi</th>
                 </tr>
@@ -2082,7 +2220,11 @@
     onKpGolonganChange,
     onPmGolonganChange,
     addPemeliharaanRow,
+    duplicatePemeliharaanRow,
+    copyLastPemeliharaanRow,
     removePemeliharaanRow,
+    editKartuPemeliharaan,
+    sortKartuPemeliharaan,
     updatePmTotalBiaya,
     savePemeliharaan,
     editPemeliharaan,

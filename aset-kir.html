@@ -502,18 +502,35 @@
         </div>
       </div>
 
-      <div class="pt-2 border-t border-outline-variant/30 flex flex-col gap-2">
+      <div class="pt-2 border-t border-outline-variant/30 flex flex-col gap-2.5">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <span class="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">Daftar Pemeliharaan / Perbaikan</span>
-          <button type="button" id="btnAddPmRow" onclick="window.AsetSettings?.addPemeliharaanRow()" class="h-8 px-3 rounded-lg bg-[#2563eb] hover:bg-blue-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
-            <span class="material-symbols-outlined text-[15px]">add</span>
-            <span>Tambah Baris Pemeliharaan</span>
-          </button>
+          <span class="text-[11px] text-on-surface-variant">Klik ikon <span class="font-semibold text-primary">Salin</span> pada baris untuk menduplikasi isian.</span>
+        </div>
+        <div class="hidden md:grid grid-cols-12 gap-2 px-2.5 text-[10.5px] font-bold uppercase tracking-wider text-on-surface-variant">
+          <div class="col-span-2">Tanggal</div>
+          <div class="col-span-3">Jenis Pemeliharaan *</div>
+          <div class="col-span-2">Biaya (Rp)</div>
+          <div class="col-span-2">Penyedia</div>
+          <div class="col-span-1">Kontrak</div>
+          <div class="col-span-2">Keterangan &amp; Aksi</div>
         </div>
         <div id="pmRowsContainer" class="flex flex-col gap-2"></div>
-        <div class="flex items-center justify-end text-xs font-bold text-on-surface pt-1">
-          <span>Total Biaya:</span>
-          <span class="ml-1.5 font-mono tabular-nums text-primary">Rp <span id="pmTotalBiayaText">0</span></span>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5">
+          <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" id="btnAddPmRow" onclick="window.AsetSettings?.addPemeliharaanRow()" class="h-8 px-3 rounded-lg bg-[#2563eb] hover:bg-blue-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+              <span class="material-symbols-outlined text-[15px]">add</span>
+              <span>Tambah Baris</span>
+            </button>
+            <button type="button" onclick="window.AsetSettings?.copyLastPemeliharaanRow()" class="h-8 px-3 rounded-lg bg-surface-container-lowest hover:bg-surface-container-high border border-outline-variant/40 text-on-surface text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+              <span class="material-symbols-outlined text-[15px] text-primary">content_copy</span>
+              <span>Salin Baris Terakhir</span>
+            </button>
+          </div>
+          <div class="flex items-center text-xs font-bold text-on-surface">
+            <span>Total Biaya:</span>
+            <span class="ml-1.5 font-mono tabular-nums text-primary">Rp <span id="pmTotalBiayaText">0</span></span>
+          </div>
         </div>
       </div>
 
@@ -1895,6 +1912,6 @@
 <script src="js/lib/docxtemplater.min.js"></script>
 <script src="js/stitch-pickers.js"></script>
 <script src="js/stitch-aset-bast-kir.js?v=20261126"></script>
-<script src="js/stitch-aset-settings.js?v=20261209b"></script>
+<script src="js/stitch-aset-settings.js?v=20261210"></script>
 
 </body></html>

@@ -55,12 +55,13 @@ export const UPDATE_STOK_SQL =
 export const PEMELIHARAAN_SQL =
   `SELECT p.id, p.barang_id, b.nama AS nama_barang, b.kodebarang, b.spesifikasi, b.satuan,
           (SELECT ua.nomorinventaris FROM "SIMAPO".unit_aset ua WHERE ua.barangid = p.barang_id LIMIT 1) AS nomorinventaris,
-          p.tgl_pemeliharaan, p.jenis_pemeliharaan, p.biaya, p.nama_penyedia, p.bentuk_kontrak, p.keterangan
+          TO_CHAR(p.tgl_pemeliharaan, 'YYYY-MM-DD') AS tgl_pemeliharaan,
+          p.jenis_pemeliharaan, p.biaya, p.nama_penyedia, p.bentuk_kontrak, p.keterangan
    FROM "SIMAPO".pemeliharaan p
    LEFT JOIN "SIMAPO".barang b ON b.id = p.barang_id
    WHERE p.instansi_id = $1 %FILTER%
-   ORDER BY p.tgl_pemeliharaan DESC
-   LIMIT 200`;
+   ORDER BY p.tgl_pemeliharaan DESC, p.created_at DESC
+   LIMIT 500`;
 
 export const KARTU_PEMELIHARAAN_BARANG_SQL =
   `SELECT b.id, b.nama AS nama_barang, b.kodebarang, b.spesifikasi, b.satuan,
@@ -613,15 +614,19 @@ export function createSimapoRouter({ query, withTransaction }) {
         return res.json({ ok: true, message: 'Pemeliharaan berhasil disimpan.', id, ids: id != null ? [id] : [] });
       }
       // Multi-row single INSERT bersifat atomik di PostgreSQL (all-or-nothing, 1 roundtrip).
+      const normTgl = (v) => {
+        const str = S(v).slice(0, 10);
+        return /^\d{4}-\d{2}-\d{2}$/.test(str) ? str : today;
+      };
       const params = [];
       const tuples = validItems.map((it) => {
         const base = params.length;
         params.push(
-          inst, barangId, S(it.tgl_pemeliharaan) || today,
+          inst, barangId, normTgl(it.tgl_pemeliharaan),
           S(it.jenis_pemeliharaan), BIAYA_MIN(it.biaya),
           S(it.nama_penyedia), S(it.bentuk_kontrak), S(it.keterangan),
         );
-        return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8})`;
+        return `($${base + 1}, $${base + 2}, $${base + 3}::date, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8})`;
       });
       const multiSql = `INSERT INTO "SIMAPO".pemeliharaan
         (instansi_id, barang_id, tgl_pemeliharaan, jenis_pemeliharaan, biaya, nama_penyedia, bentuk_kontrak, keterangan)
@@ -635,8 +640,65 @@ export function createSimapoRouter({ query, withTransaction }) {
         id: ids[0] ?? null,
         ids,
       });
-    } catch {
+    } catch (e) {
+      console.error('[simapo/pemeliharaan]', e?.message || e);
       return res.status(500).json({ ok: false, message: 'Gagal menyimpan pemeliharaan.' });
+    }
+  });
+
+  // ── Batch simpan/ubah/hapus seluruh baris 1 kartu aset secara atomik ──
+  router.post('/pemeliharaan-batch', async (req, res) => {
+    const body = req.body || {};
+    const barangId = S(body.barang_id);
+    const items = Array.isArray(body.items) ? body.items.filter((it) => it && S(it.jenis_pemeliharaan)) : [];
+    const deletedIds = Array.isArray(body.deleted_ids) ? body.deleted_ids.map((x) => S(x)).filter(Boolean) : [];
+    if (!barangId) return res.status(400).json({ ok: false, message: 'barang_id wajib diisi.' });
+    if (!items.length && !deletedIds.length) {
+      return res.status(400).json({ ok: false, message: 'Minimal 1 baris pemeliharaan wajib diisi.' });
+    }
+    const inst = instansiOtomatis(req, body.instansi_id);
+    const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+    const normTgl = (v) => {
+      const str = S(v).slice(0, 10);
+      return /^\d{4}-\d{2}-\d{2}$/.test(str) ? str : today;
+    };
+    try {
+      const stats = await withTransaction(async (client) => {
+        let updated = 0, inserted = 0, deleted = 0;
+        for (const delId of deletedIds) {
+          const dRes = await client.query(
+            `DELETE FROM "SIMAPO".pemeliharaan WHERE id::text = $1 AND instansi_id = $2 RETURNING id`,
+            [delId, inst]
+          );
+          deleted += dRes.rowCount || 0;
+        }
+        for (const it of items) {
+          const rowId = S(it.id);
+          const tgl = normTgl(it.tgl_pemeliharaan);
+          if (rowId) {
+            const uRes = await client.query(
+              `UPDATE "SIMAPO".pemeliharaan
+               SET barang_id = $3, tgl_pemeliharaan = $4::date, jenis_pemeliharaan = $5,
+                   biaya = $6, nama_penyedia = $7, bentuk_kontrak = $8, keterangan = $9
+               WHERE id::text = $1 AND instansi_id = $2
+               RETURNING id`,
+              [rowId, inst, barangId, tgl, S(it.jenis_pemeliharaan), BIAYA_MIN(it.biaya), S(it.nama_penyedia), S(it.bentuk_kontrak), S(it.keterangan)]
+            );
+            updated += uRes.rowCount || 0;
+          } else {
+            await client.query(
+              INSERT_PEMELIHARAAN_SQL,
+              [inst, barangId, tgl, S(it.jenis_pemeliharaan), BIAYA_MIN(it.biaya), S(it.nama_penyedia), S(it.bentuk_kontrak), S(it.keterangan)]
+            );
+            inserted += 1;
+          }
+        }
+        return { updated, inserted, deleted };
+      });
+      return res.json({ ok: true, message: 'Kartu pemeliharaan berhasil diperbarui.', ...stats });
+    } catch (e) {
+      console.error('[simapo/pemeliharaan-batch]', e?.message || e);
+      return res.status(500).json({ ok: false, message: 'Gagal menyimpan perubahan kartu pemeliharaan.' });
     }
   });
 
