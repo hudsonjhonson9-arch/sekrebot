@@ -529,9 +529,112 @@
     if (el) el.textContent = total.toLocaleString('id-ID');
   }
 
+  function _pmRowCells(rowEl) {
+    if (!rowEl) return [];
+    const pickVisible = (sel) => {
+      const inp = rowEl.querySelector(sel);
+      if (!inp) return null;
+      if (inp.type === 'hidden' || inp.offsetParent === null) {
+        const trig = inp.parentElement?.querySelector('button:not(.pm-row-del)');
+        if (trig) return trig;
+      }
+      return inp;
+    };
+    return [
+      pickVisible('.pm-row-tgl'),
+      pickVisible('.pm-row-jenis'),
+      pickVisible('.pm-row-biaya'),
+      pickVisible('.pm-row-penyedia'),
+      pickVisible('.pm-row-kontrak'),
+      pickVisible('.pm-row-ket'),
+    ].filter(Boolean);
+  }
+
+  function _focusPmCell(el) {
+    if (!el) return;
+    el.focus();
+    if (el.tagName === 'INPUT' && typeof el.select === 'function' && el.type !== 'date') {
+      try { el.select(); } catch (_) {}
+    }
+  }
+
+  function bindPmKeyboardNav() {
+    const container = d.getElementById('pmRowsContainer');
+    if (!container || container._pmKeyNavBound) return;
+    container._pmKeyNavBound = true;
+    container.addEventListener('keydown', (e) => {
+      const key = e.key;
+      if (!['Enter', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(key)) return;
+      const row = e.target?.closest?.('.pm-maintenance-row');
+      if (!row) return;
+      const cells = _pmRowCells(row);
+      const colIdx = cells.indexOf(e.target);
+      if (colIdx === -1) return;
+      const rows = Array.from(container.querySelectorAll('.pm-maintenance-row'));
+      const rowIdx = rows.indexOf(row);
+
+      if (key === 'Enter') {
+        // Jika fokus di tombol datepicker, biarkan Enter membuka popup kalender
+        if (e.target.tagName === 'BUTTON' && !e.shiftKey) return;
+        e.preventDefault();
+        if (e.shiftKey) {
+          if (colIdx > 0) _focusPmCell(cells[colIdx - 1]);
+          else if (rowIdx > 0) {
+            const prevCells = _pmRowCells(rows[rowIdx - 1]);
+            _focusPmCell(prevCells[prevCells.length - 1]);
+          }
+          return;
+        }
+        if (colIdx < cells.length - 1) {
+          _focusPmCell(cells[colIdx + 1]);
+        } else if (rowIdx < rows.length - 1) {
+          const nextCells = _pmRowCells(rows[rowIdx + 1]);
+          _focusPmCell(nextCells[1] || nextCells[0]);
+        } else {
+          const newRow = addPemeliharaanRow({
+            tgl_pemeliharaan: row.querySelector('.pm-row-tgl')?.value || pmTodayWita(),
+            nama_penyedia: (row.querySelector('.pm-row-penyedia')?.value || '').trim(),
+            bentuk_kontrak: (row.querySelector('.pm-row-kontrak')?.value || '').trim(),
+          }, { asCopy: true });
+          const nextCells = _pmRowCells(newRow);
+          _focusPmCell(nextCells[1] || nextCells[0]);
+        }
+        return;
+      }
+
+      if (key === 'ArrowDown' || key === 'ArrowUp') {
+        e.preventDefault();
+        const targetRow = rows[rowIdx + (key === 'ArrowDown' ? 1 : -1)];
+        if (targetRow) {
+          const tCells = _pmRowCells(targetRow);
+          _focusPmCell(tCells[Math.min(colIdx, tCells.length - 1)]);
+        }
+        return;
+      }
+
+      if (key === 'ArrowRight' || key === 'ArrowLeft') {
+        const isText = e.target.tagName === 'INPUT' && e.target.type !== 'number' && e.target.type !== 'date';
+        if (isText) {
+          const len = e.target.value.length;
+          const pos = e.target.selectionStart;
+          const selEnd = e.target.selectionEnd;
+          if (pos !== selEnd) return;
+          if (key === 'ArrowRight' && pos < len) return;
+          if (key === 'ArrowLeft' && pos > 0) return;
+        }
+        const nextCol = colIdx + (key === 'ArrowRight' ? 1 : -1);
+        if (nextCol >= 0 && nextCol < cells.length) {
+          e.preventDefault();
+          _focusPmCell(cells[nextCol]);
+        }
+      }
+    });
+  }
+
   function addPemeliharaanRow(initialData, opts = {}) {
     const container = d.getElementById('pmRowsContainer');
     if (!container) return null;
+    bindPmKeyboardNav();
     const data = initialData || {};
     const tglVal = pmNormalizeDate(data.tgl_pemeliharaan || data.tanggal || pmTodayWita());
     const rowId = opts.asCopy ? '' : String(data.id || '');
