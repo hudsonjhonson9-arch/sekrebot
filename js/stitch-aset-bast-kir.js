@@ -129,6 +129,11 @@
         });
       }
     }
+    const jenisSel = d.getElementById('bastJenisSelect');
+    if (jenisSel) {
+      jenisSel.value = 'auto';
+      refreshPickersIn(d.getElementById('asetPanelBastKir'));
+    }
     renderBastAsetList();
   }
 
@@ -159,6 +164,11 @@
       peSel.value = pegIds[0];
       refreshPickersIn(d.getElementById('asetPanelBastKir'));
     }
+    const jenisSel = d.getElementById('bastJenisSelect');
+    if (jenisSel) {
+      jenisSel.value = 'auto';
+      refreshPickersIn(d.getElementById('asetPanelBastKir'));
+    }
     renderBastAsetList();
     const panel = d.getElementById('asetPanelBastKir');
     if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -172,11 +182,19 @@
 
   function isKendaraanAsset(a) {
     if (!a) return false;
-    const kode = String(a.kodebarang || '').trim();
-    const text = `${a.kategori_nama || ''} ${a.nama_barang || ''} ${a.model_jenis || ''}`;
-    return Boolean(a.no_polisi || a.no_rangka || a.no_mesin)
-      || /^1\.3\.2\.02\b/.test(kode)
-      || /\b(kendaraan|sepeda\s*motor|motor|mobil|minibus|mini\s*bus|pickup|pick\s*up|truk|toyota|honda|yamaha|suzuki|mitsubishi|daihatsu|isuzu|hilux|rush|avanza|innova|strada)\b/i.test(text);
+    const hasPlateOrEngine = Boolean(
+      (a.no_polisi && String(a.no_polisi).trim() && String(a.no_polisi).trim() !== '-') ||
+      (a.no_rangka && String(a.no_rangka).trim() && String(a.no_rangka).trim() !== '-') ||
+      (a.no_mesin && String(a.no_mesin).trim() && String(a.no_mesin).trim() !== '-')
+    );
+    if (hasPlateOrEngine) return true;
+    const kat = String(a.kategori_nama || '').trim();
+    if (/kendaraan/i.test(kat)) return true;
+    const text = `${a.nama_barang || ''} ${a.model_jenis || ''} ${a.merk_type || ''}`;
+    if (/\b(laptop|notebook|vivobook|zenbook|thinkpad|macbook|komputer|pc|desktop|printer|scanner|proyektor|lcd|monitor|meja|kursi|lemari|rak|ac|kamera|handphone|hp|tablet|ipad|router|switch|ups|speaker|tv|televisi|dispenser|kulkas|kipas|genset|mesin\s*tik|mesin\s*fotocopy)\b/i.test(text)) {
+      return false;
+    }
+    return /\b(kendaraan|sepeda\s*motor|motor|mobil|minibus|mini\s*bus|pickup|pick\s*up|truk|jupiter|beat|vario|supra|revo|klx|crf|vixion|nmax|pcx|scoopy|mio|hilux|rush|avanza|innova|fortuner|strada|triton|l300|elf|toyota|yamaha|suzuki|mitsubishi|daihatsu|isuzu)\b/i.test(text);
   }
 
   function resolveBastTemplateType(items) {
@@ -206,8 +224,8 @@
     const perlInp = d.getElementById('bastPerlengkapanInput');
     if (perlInp && !perlInp.dataset.userEdited) {
       perlInp.placeholder = jenis === 'kendaraan'
-        ? 'STNK, Kunci Kontak, Surat Ketetapan Pajak Kendaraan Bermotor'
-        : 'Unit barang beserta kelengkapannya';
+        ? 'STNK, Surat Ketetapan Pajak Kendaraan Bermotor'
+        : 'Opsional (kosongkan jika tidak ada perlengkapan khusus)';
     }
     renderBastPreview();
   }
@@ -281,8 +299,8 @@
     const templateType = resolveBastTemplateType(items);
     const perlInput = (d.getElementById('bastPerlengkapanInput')?.value || '').trim();
     const perlengkapan = perlInput || (templateType === 'kendaraan'
-      ? 'STNK, Kunci Kontak, Surat Ketetapan Pajak Kendaraan Bermotor'
-      : 'Unit barang beserta kelengkapannya');
+      ? 'STNK, Surat Ketetapan Pajak Kendaraan Bermotor'
+      : '');
 
     const asets = items.map((a, i) => {
       const isKend = isKendaraanAsset(a);
@@ -335,8 +353,8 @@
       ? 'SERAH TERIMA PEMEGANG KENDARAAN DINAS'
       : 'SERAH TERIMA PEMEGANG BARANG MILIK DAERAH';
     const kalimatSerah = isKend
-      ? `Dengan ini PIHAK PERTAMA menyerahkan <b>${esc(t.JumlahUnit)}</b> unit kendaraan dinas roda <b>${esc(t.RodaText)}</b> milik Pemerintah Kabupaten Sumba Barat kepada PIHAK KEDUA sebagai pemegang kendaraan dinas dan PIHAK KEDUA menerima kendaraan dinas tersebut dari PIHAK PERTAMA dalam keadaan BAIK untuk dipergunakan dalam menunjang pelaksanaan tugas pada BAPPERIDA Kabupaten Sumba Barat.`
-      : `Dengan ini PIHAK PERTAMA menyerahkan <b>${esc(t.JumlahUnit)}</b> unit Barang Milik Daerah milik Pemerintah Kabupaten Sumba Barat kepada PIHAK KEDUA sebagai pemegang/penanggung jawab barang dan PIHAK KEDUA menerima barang tersebut dari PIHAK PERTAMA dalam keadaan BAIK untuk dipergunakan dalam menunjang pelaksanaan tugas pada BAPPERIDA Kabupaten Sumba Barat.`;
+      ? `Dengan ini <b>PIHAK PERTAMA</b> menyerahkan <b>${esc(t.JumlahUnit)}</b> unit kendaraan dinas roda <b>${esc(t.RodaText)}</b> milik Pemerintah Kabupaten Sumba Barat kepada <b>PIHAK KEDUA</b> sebagai pemegang kendaraan dinas dan <b>PIHAK KEDUA</b> menerima kendaraan dinas tersebut dari <b>PIHAK PERTAMA</b> dalam keadaan BAIK untuk dipergunakan pada BAPPERIDA Kabupaten Sumba Barat.`
+      : `Dengan ini <b>PIHAK PERTAMA</b> menyerahkan sebanyak <b>${esc(t.JumlahUnit)}</b> item barang inventaris milik Pemerintah Kabupaten Sumba Barat kepada <b>PIHAK KEDUA</b> sebagai pemegang barang dan <b>PIHAK KEDUA</b> menerima barang tersebut dari <b>PIHAK PERTAMA</b> dalam keadaan BAIK untuk dipergunakan pada BAPPERIDA Kabupaten Sumba Barat.`;
 
     const thStyle = 'border:1px solid #334155;padding:5px 6px;background:#f1f5f9;font-weight:700;text-align:center;font-size:11px;';
     const tdStyle = 'border:1px solid #cbd5e1;padding:5px 6px;font-size:11px;vertical-align:top;';
@@ -414,7 +432,7 @@
             <tbody>${tableRows}</tbody>
           </table>
         </div>
-        <p style="margin:0 0 4px;">Dengan rincian perlengkapan barang : <b>${esc(t.Perlengkapan)}</b></p>
+        ${t.Perlengkapan ? `<p style="margin:0 0 4px;">Dengan rincian perlengkapan barang : <b>${esc(t.Perlengkapan)}</b></p>` : ''}
         <ol style="margin:6px 0 10px 18px;padding:0;text-align:justify;font-size:12.5px;">
           <li>PIHAK KEDUA bertanggung jawab atas barang beserta perlengkapannya dengan seluruh risiko yang melekat pada barang tersebut.</li>
           <li>PIHAK KEDUA bersedia dan wajib mengembalikan barang dimaksud pada saat berakhirnya jangka waktu penggunaan atau berakhirnya masa jabatan.</li>
@@ -843,6 +861,11 @@
     }
     await loadHistory();
     populateSelects();
+    const jenisSel = d.getElementById('bastJenisSelect');
+    if (jenisSel) {
+      jenisSel.value = 'auto';
+      refreshPickersIn(d.getElementById('asetPanelBastKir'));
+    }
     renderBastAsetList();
     renderKirRuanganGrid();
   }
