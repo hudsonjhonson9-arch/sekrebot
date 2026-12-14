@@ -385,12 +385,12 @@
               <th class="py-3 px-3 w-10 text-center">
                 <input id="asetCheckAllPage" type="checkbox" onchange="toggleAsetCheckPage(this.checked)" class="w-4 h-4 rounded accent-[#2563eb] cursor-pointer" title="Pilih semua di halaman ini" />
               </th>
-              <th onclick="sortAsetTable('kode')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Kode BMD <span data-aset-sort="kode" class="font-mono text-[10px] opacity-60"></span></th>
-              <th onclick="sortAsetTable('nama')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Nama Barang &amp; Spesifikasi <span data-aset-sort="nama" class="font-mono text-[10px] opacity-60"></span></th>
-              <th onclick="sortAsetTable('ruangan')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Lokasi KIR <span data-aset-sort="ruangan" class="font-mono text-[10px] opacity-60"></span></th>
-              <th onclick="sortAsetTable('pemegang')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Pemegang <span data-aset-sort="pemegang" class="font-mono text-[10px] opacity-60"></span></th>
-              <th onclick="sortAsetTable('kondisi')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Kondisi &amp; Thn <span data-aset-sort="kondisi" class="font-mono text-[10px] opacity-60"></span></th>
-              <th onclick="sortAsetTable('nilai')" class="py-3 px-3 text-right cursor-pointer hover:text-primary transition-colors">Nilai <span data-aset-sort="nilai" class="font-mono text-[10px] opacity-60"></span></th>
+              <th onclick="sortAsetTable('kode')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Kode BMD <span data-aset-sort="kode" class="font-mono text-[10px] opacity-40">⇅</span></th>
+              <th onclick="sortAsetTable('nama')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Nama Barang &amp; Spesifikasi <span data-aset-sort="nama" class="font-mono text-[10px] opacity-40">⇅</span></th>
+              <th onclick="sortAsetTable('ruangan')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Lokasi KIR <span data-aset-sort="ruangan" class="font-mono text-[10px] opacity-40">⇅</span></th>
+              <th onclick="sortAsetTable('pemegang')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Pemegang <span data-aset-sort="pemegang" class="font-mono text-[10px] opacity-40">⇅</span></th>
+              <th onclick="sortAsetTable('kondisi')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Kondisi &amp; Thn <span data-aset-sort="kondisi" class="font-mono text-[10px] opacity-40">⇅</span></th>
+              <th onclick="sortAsetTable('nilai')" class="py-3 px-3 text-right cursor-pointer hover:text-primary transition-colors">Nilai <span data-aset-sort="nilai" class="font-mono text-[10px] opacity-40">⇅</span></th>
               <th class="py-3 px-3 text-right">Aksi</th>
             </tr>
           </thead>
@@ -1289,7 +1289,59 @@
     loadRealAsetData();
     loadPendingPinjamList();
     setupAsetFilters();
+    initSortableAsetTables();
   });
+
+  function initSortableAsetTables() {
+    const ids = ['asetPinjamFullBody', 'asetTiketBody', 'bastKirHistoryBody', 'asetRuanganBody', 'asetBastHistoryBody'];
+    const parseVal = (txt) => {
+      const s = String(txt || '').replace(/\s+/g, ' ').trim();
+      const rp = s.match(/Rp\s*([\d.]+)/i);
+      if (rp) return { num: Number(rp[1].replace(/\./g, '')) || 0, str: s };
+      const iso = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+      if (iso) return { num: Date.parse(iso[0]) || 0, str: s };
+      const pure = s.replace(/\./g, '').replace(',', '.');
+      if (/^-?\d+(\.\d+)?$/.test(pure)) return { num: Number(pure), str: s };
+      return { num: null, str: s };
+    };
+    ids.forEach(tbodyId => {
+      const tbody = document.getElementById(tbodyId);
+      const table = tbody?.closest('table');
+      if (!table) return;
+      const ths = [...table.querySelectorAll('thead th')];
+      ths.forEach((th, colIdx) => {
+        const label = th.textContent.trim();
+        if (!label || /^(aksi|no|#)$/i.test(label) || th.querySelector('input[type="checkbox"]')) return;
+        th.classList.add('cursor-pointer', 'select-none', 'hover:text-primary', 'transition-colors');
+        const ind = document.createElement('span');
+        ind.className = 'font-mono text-[10px] opacity-40 ml-1';
+        ind.setAttribute('data-tbl-sort-ind', '1');
+        ind.textContent = '⇅';
+        th.appendChild(ind);
+        th.addEventListener('click', () => {
+          const rows = [...tbody.querySelectorAll('tr')].filter(r => r.children.length > 1);
+          if (!rows.length) return;
+          const prevDir = th.dataset.sortDir === 'asc' ? 'desc' : 'asc';
+          ths.forEach(h => {
+            delete h.dataset.sortDir;
+            const sp = h.querySelector('[data-tbl-sort-ind]');
+            if (sp) { sp.textContent = '⇅'; sp.className = 'font-mono text-[10px] opacity-40 ml-1'; }
+          });
+          th.dataset.sortDir = prevDir;
+          ind.textContent = prevDir === 'asc' ? '▲' : '▼';
+          ind.className = 'font-mono text-[10px] text-primary opacity-100 ml-1';
+          const mul = prevDir === 'asc' ? 1 : -1;
+          rows.sort((ra, rb) => {
+            const a = parseVal(ra.children[colIdx]?.textContent);
+            const b = parseVal(rb.children[colIdx]?.textContent);
+            if (a.num !== null && b.num !== null && a.num !== b.num) return (a.num - b.num) * mul;
+            return a.str.localeCompare(b.str, 'id', { numeric: true, sensitivity: 'base' }) * mul;
+          });
+          rows.forEach(r => tbody.appendChild(r));
+        });
+      });
+    });
+  }
 
   async function loadRealAsetData() {
     const tbody = document.getElementById('asetKirTableBody');
@@ -1482,7 +1534,9 @@
     }
     document.querySelectorAll('[data-aset-sort]').forEach(el => {
       const k = el.getAttribute('data-aset-sort');
-      el.textContent = k === _asetSort.key ? (_asetSort.dir === 'asc' ? '▲' : '▼') : '';
+      const active = k === _asetSort.key;
+      el.textContent = active ? (_asetSort.dir === 'asc' ? '▲' : '▼') : '⇅';
+      el.className = active ? 'font-mono text-[10px] text-primary opacity-100' : 'font-mono text-[10px] opacity-40';
     });
     _asetPage = 1;
     applyAsetFilters();
