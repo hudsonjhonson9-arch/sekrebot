@@ -104,7 +104,7 @@
       }
     }
   }
-}</script><link rel="stylesheet" href="css/stitch-swal.css" /></head><body class="bg-surface font-body-md text-on-surface">
+}</script><link rel="stylesheet" href="css/stitch-swal.css?v=20261214c" /></head><body class="bg-surface font-body-md text-on-surface">
 
 <aside class="fixed left-0 top-0 h-full w-72 bg-slate-900 z-50 flex flex-col justify-between shadow-2xl border-r border-slate-800 text-slate-100">
     <div class="flex flex-col">
@@ -293,28 +293,60 @@
         </div>
       </div>
 
-      <!-- Baris Filter Pencarian -->
-      <div class="px-4 py-3 bg-surface-container-low/50 border-b border-outline-variant/25 flex flex-col xl:flex-row items-center gap-2.5">
-        <div class="relative w-full xl:flex-1">
-          <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">search</span>
-          <input id="asetSearchInput" class="w-full h-9 pl-9 pr-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs placeholder:text-outline focus:outline-none focus:border-primary" placeholder="Cari register KIB, nama barang, pemegang, nopol, ruangan, atau merk..." type="text"/>
+      <!-- Baris Filter Pencarian Detail (2 Baris Terstruktur) -->
+      <div class="px-4 py-3 bg-surface-container-low/50 border-b border-outline-variant/25 flex flex-col gap-2.5">
+        <!-- Baris 1: Pencarian + Golongan BMD + Tahun -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-2">
+          <div class="relative md:col-span-6">
+            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">search</span>
+            <input id="asetSearchInput" class="w-full h-9 pl-9 pr-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs placeholder:text-outline focus:outline-none focus:border-primary" placeholder="Cari nama barang, kode BMD, NUSP, register, nopol, rangka, mesin, pemegang, merk..." type="text"/>
+          </div>
+          <select id="asetGolonganFilter" class="md:col-span-4 h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer">
+            <option value="">Semua Golongan BMD (Permen 108/47)</option>
+            <option value="1.3.2.02">Kendaraan / Alat Angkutan (1.3.2.02)</option>
+            <option value="1.3.2.05">Alat Kantor &amp; Rumah Tangga (1.3.2.05)</option>
+            <option value="1.3.2.10">Komputer &amp; Peralatan IT (1.3.2.10)</option>
+            <option value="1.3.2.other">Peralatan &amp; Mesin Lainnya (1.3.2)</option>
+            <option value="1.3.3">Gedung &amp; Bangunan (1.3.3)</option>
+            <option value="1.3.4">Jalan, Irigasi &amp; Jaringan (1.3.4)</option>
+            <option value="1.3.5">Aset Tetap Lainnya (1.3.5)</option>
+          </select>
+          <select id="asetTahunFilter" class="md:col-span-2 h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs font-mono font-semibold focus:outline-none focus:border-primary cursor-pointer">
+            <option value="">Semua Tahun</option>
+          </select>
         </div>
-        <div class="flex flex-wrap items-center gap-2 w-full xl:w-auto">
-          <select id="asetRoomFilter" class="h-9 flex-1 sm:flex-none sm:w-44 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer">
+
+        <!-- Baris 2: Ruangan + Pemegang + Kondisi + Kelengkapan + Reset + CSV -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-center">
+          <select id="asetRoomFilter" class="lg:col-span-3 h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer">
             <option value="">Semua Ruangan</option>
           </select>
-          <select id="asetPemegangFilter" class="h-9 flex-1 sm:flex-none sm:w-44 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer">
+          <select id="asetPemegangFilter" class="lg:col-span-3 h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer">
             <option value="">Semua Pemegang</option>
           </select>
-          <select id="asetConditionFilter" class="h-9 flex-1 sm:flex-none sm:w-36 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer">
+          <select id="asetConditionFilter" class="lg:col-span-2 h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer">
             <option value="">Semua Kondisi</option>
             <option value="baik">Baik</option>
             <option value="kurang">Kurang Baik</option>
-            <option value="rusak">Rusak</option>
+            <option value="rusak">Rusak Berat</option>
           </select>
-          <button id="asetExportCsvBtn" onclick="exportAsetCsv()" class="h-9 w-9 rounded-xl bg-surface-container-lowest hover:bg-surface-container-high border border-outline-variant/30 text-on-surface-variant flex items-center justify-center shrink-0 cursor-pointer" title="Unduh CSV Inventaris" type="button">
-            <span class="material-symbols-outlined text-[18px]">download</span>
-          </button>
+          <select id="asetKelengkapanFilter" class="lg:col-span-2 h-9 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer">
+            <option value="">Semua Status Data</option>
+            <option value="has_pemegang">Sudah Ada Pemegang</option>
+            <option value="no_pemegang">Belum Ada Pemegang</option>
+            <option value="no_ruangan">Belum Ada Ruangan</option>
+            <option value="no_nopol">Kendaraan Tanpa Nopol</option>
+            <option value="zero_nilai">Nilai Perolehan Rp 0</option>
+          </select>
+          <div class="lg:col-span-2 flex items-center justify-end gap-1.5">
+            <button id="asetResetFilterBtn" onclick="resetAsetFilters()" class="h-9 flex-1 px-2.5 rounded-xl bg-surface-container-lowest hover:bg-surface-container-high border border-outline-variant/30 text-on-surface-variant hover:text-on-surface text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer" title="Reset semua filter" type="button">
+              <span class="material-symbols-outlined text-[16px]">filter_alt_off</span>
+              <span>Reset</span>
+            </button>
+            <button id="asetExportCsvBtn" onclick="exportAsetCsv()" class="h-9 w-9 rounded-xl bg-surface-container-lowest hover:bg-surface-container-high border border-outline-variant/30 text-on-surface-variant flex items-center justify-center shrink-0 cursor-pointer" title="Unduh CSV Inventaris" type="button">
+              <span class="material-symbols-outlined text-[18px]">download</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1287,6 +1319,7 @@
         updateAsetKpis(stats, _rawAsetList);
         populateAsetRoomFilter(_rawAsetList);
         populateAsetPemegangFilter(_rawAsetList);
+        populateAsetTahunFilter(_rawAsetList);
         applyAsetFilters();
       } else {
         _rawAsetList = [];
@@ -1354,9 +1387,9 @@
     if (!sel) return;
     const current = sel.value;
     const rooms = [...new Set(list.map(a => (a.nama_ruangan || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    sel.innerHTML = `<option value="">Semua Ruangan (${rooms.length} Ruang)</option>` +
+    sel.innerHTML = `<option value="">Semua Ruangan (${rooms.length} Ruang)</option><option value="__NONE__">Tanpa Ruangan</option>` +
       rooms.map(r => `<option value="${escapeAsetHtml(r)}">${escapeAsetHtml(r)}</option>`).join('');
-    if (rooms.includes(current)) sel.value = current;
+    if (current === '__NONE__' || rooms.includes(current)) sel.value = current;
   }
 
   function populateAsetPemegangFilter(list) {
@@ -1364,9 +1397,35 @@
     if (!sel) return;
     const current = sel.value;
     const holders = [...new Set(list.map(a => (a.nama_pemegang || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    sel.innerHTML = `<option value="">Semua Pemegang</option><option value="__NONE__">Tanpa Pemegang</option>` +
+    sel.innerHTML = `<option value="">Semua Pemegang (${holders.length})</option><option value="__NONE__">Tanpa Pemegang</option>` +
       holders.map(h => `<option value="${escapeAsetHtml(h)}">${escapeAsetHtml(h)}</option>`).join('');
     if (current === '__NONE__' || holders.includes(current)) sel.value = current;
+  }
+
+  function populateAsetTahunFilter(list) {
+    const sel = document.getElementById('asetTahunFilter');
+    if (!sel) return;
+    const current = sel.value;
+    const years = [...new Set(list.map(a => String(a.tahunperolehan || a.tahun_pembuatan || '').trim()).filter(Boolean))].sort((a, b) => b.localeCompare(a));
+    sel.innerHTML = `<option value="">Semua Tahun</option><option value="__NONE__">Tanpa Tahun</option>` +
+      years.map(y => `<option value="${escapeAsetHtml(y)}">${escapeAsetHtml(y)}</option>`).join('');
+    if (current === '__NONE__' || years.includes(current)) sel.value = current;
+  }
+
+  function resetAsetFilters() {
+    ['asetSearchInput', 'asetGolonganFilter', 'asetTahunFilter', 'asetRoomFilter', 'asetPemegangFilter', 'asetConditionFilter', 'asetKelengkapanFilter'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    _activeKibFilter = 'all';
+    document.querySelectorAll('#asetKibTabs .aset-kib-tab').forEach(btn => {
+      const active = btn.dataset.kib === 'all';
+      btn.className = active
+        ? 'aset-kib-tab px-space-md py-2 rounded-lg bg-surface-container-lowest text-primary font-label-lg text-label-lg shadow-sm flex items-center gap-space-xs shrink-0 font-semibold cursor-pointer transition-all'
+        : 'aset-kib-tab px-space-md py-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container font-label-lg text-label-lg transition-all flex items-center gap-space-xs shrink-0 cursor-pointer';
+    });
+    _asetPage = 1;
+    applyAsetFilters();
   }
 
   function setAsetKibFilter(kib) {
@@ -1385,34 +1444,21 @@
 
   function setupAsetFilters() {
     const searchInput = document.getElementById('asetSearchInput');
-    const roomFilter = document.getElementById('asetRoomFilter');
-    const pemegangFilter = document.getElementById('asetPemegangFilter');
-    const condFilter = document.getElementById('asetConditionFilter');
-
     if (searchInput) {
       searchInput.addEventListener('input', () => {
         _asetPage = 1;
         applyAsetFilters();
       });
     }
-    if (roomFilter) {
-      roomFilter.addEventListener('change', () => {
-        _asetPage = 1;
-        applyAsetFilters();
-      });
-    }
-    if (pemegangFilter) {
-      pemegangFilter.addEventListener('change', () => {
-        _asetPage = 1;
-        applyAsetFilters();
-      });
-    }
-    if (condFilter) {
-      condFilter.addEventListener('change', () => {
-        _asetPage = 1;
-        applyAsetFilters();
-      });
-    }
+    ['asetGolonganFilter', 'asetTahunFilter', 'asetRoomFilter', 'asetPemegangFilter', 'asetConditionFilter', 'asetKelengkapanFilter'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('change', () => {
+          _asetPage = 1;
+          applyAsetFilters();
+        });
+      }
+    });
   }
 
   function sortAsetTable(key) {
@@ -1432,31 +1478,57 @@
 
   function applyAsetFilters() {
     const q = (document.getElementById('asetSearchInput')?.value || '').toLowerCase().trim();
+    const golongan = (document.getElementById('asetGolonganFilter')?.value || '').trim();
+    const tahun = (document.getElementById('asetTahunFilter')?.value || '').trim();
     const room = (document.getElementById('asetRoomFilter')?.value || '').trim();
     const pemegang = (document.getElementById('asetPemegangFilter')?.value || '').trim();
     const cond = (document.getElementById('asetConditionFilter')?.value || '').toLowerCase().trim();
+    const kelengkapan = (document.getElementById('asetKelengkapanFilter')?.value || '').trim();
 
     _filteredAsetList = _rawAsetList.filter(a => {
       const kibCode = getAssetKibCode(a);
       const kLower = (a.kondisi || 'Baik').toLowerCase();
+      const kodeB = String(a.kodebarang || '').trim();
+      const thnVal = String(a.tahunperolehan || a.tahun_pembuatan || '').trim();
+      const roomVal = (a.nama_ruangan || '').trim();
+      const pemVal = (a.nama_pemegang || '').trim();
 
       if (_activeKibFilter === 'B' && kibCode !== 'B' && !isVehicleAsset(a)) return false;
       if (_activeKibFilter === 'E' && (kibCode === 'B' || isVehicleAsset(a))) return false;
       if (_activeKibFilter === 'servis' && !kLower.includes('rusak') && !kLower.includes('kurang')) return false;
 
-      if (room && (a.nama_ruangan || '').trim() !== room) return false;
-      if (pemegang === '__NONE__' && (a.nama_pemegang || '').trim() !== '') return false;
-      if (pemegang && pemegang !== '__NONE__' && (a.nama_pemegang || '').trim() !== pemegang) return false;
+      if (golongan) {
+        if (golongan === '1.3.2.02' && !(kodeB.startsWith('1.3.2.02') || isVehicleAsset(a))) return false;
+        else if (golongan === '1.3.2.05' && !kodeB.startsWith('1.3.2.05')) return false;
+        else if (golongan === '1.3.2.10' && !kodeB.startsWith('1.3.2.10')) return false;
+        else if (golongan === '1.3.2.other' && !(kodeB.startsWith('1.3.2') && !kodeB.startsWith('1.3.2.02') && !kodeB.startsWith('1.3.2.05') && !kodeB.startsWith('1.3.2.10'))) return false;
+        else if ((golongan === '1.3.3' || golongan === '1.3.4' || golongan === '1.3.5') && !kodeB.startsWith(golongan)) return false;
+      }
+
+      if (tahun === '__NONE__' && thnVal !== '') return false;
+      if (tahun && tahun !== '__NONE__' && thnVal !== tahun) return false;
+
+      if (room === '__NONE__' && roomVal !== '') return false;
+      if (room && room !== '__NONE__' && roomVal !== room) return false;
+
+      if (pemegang === '__NONE__' && pemVal !== '') return false;
+      if (pemegang && pemegang !== '__NONE__' && pemVal !== pemegang) return false;
 
       if (cond === 'baik' && (!kLower.includes('baik') || kLower.includes('kurang'))) return false;
       if (cond === 'kurang' && !kLower.includes('kurang')) return false;
       if (cond === 'rusak' && !kLower.includes('rusak')) return false;
 
+      if (kelengkapan === 'has_pemegang' && !pemVal) return false;
+      if (kelengkapan === 'no_pemegang' && pemVal) return false;
+      if (kelengkapan === 'no_ruangan' && roomVal) return false;
+      if (kelengkapan === 'no_nopol' && !(isVehicleAsset(a) && !(a.no_polisi || '').trim())) return false;
+      if (kelengkapan === 'zero_nilai' && (Number(a.nilaiperolehan) || 0) > 0) return false;
+
       if (q) {
         const hay = [
-          a.nama_barang, a.nomorinventaris, a.no_polisi, a.kode_aset,
-          a.kodebarang, a.merk_type, a.spesifikasi, a.nama_ruangan,
-          a.nama_pemegang, a.nip_pemegang, a.penanggung_ruangan, kibCode
+          a.nama_barang, a.nomorinventaris, a.no_register, a.no_polisi, a.no_rangka, a.no_mesin,
+          a.kode_aset, a.kodebarang, a.merk_type, a.model_jenis, a.spesifikasi, a.nama_ruangan,
+          a.nama_pemegang, a.nip_pemegang, a.penanggung_ruangan, kibCode, thnVal
         ].filter(Boolean).join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
@@ -1687,7 +1759,7 @@
 
     const res = await Swal.fire({
       title: `Ubah Massal (${ids.length} Unit Aset)`,
-      width: 480,
+      width: 600,
       html: `
         <div class="text-left space-y-3 text-xs">
           <p class="text-slate-500">Hanya kolom yang diubah yang akan diterapkan ke <b>${ids.length}</b> aset terpilih.</p>
@@ -2192,7 +2264,7 @@
 
     Swal.fire({
       title: 'Detail Unit Aset BMD',
-      width: 560,
+      width: 720,
       html,
       showCancelButton: true,
       showDenyButton: true,
