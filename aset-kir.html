@@ -1320,6 +1320,15 @@
         populateAsetRoomFilter(_rawAsetList);
         populateAsetPemegangFilter(_rawAsetList);
         populateAsetTahunFilter(_rawAsetList);
+        if (window.StitchPicker) {
+          ['asetGolonganFilter', 'asetTahunFilter', 'asetRoomFilter', 'asetPemegangFilter', 'asetConditionFilter', 'asetKelengkapanFilter'].forEach(id => {
+            const s = document.getElementById(id);
+            if (s) {
+              window.StitchPicker.enhanceSelect?.(s);
+              window.StitchPicker.refresh?.(s);
+            }
+          });
+        }
         applyAsetFilters();
       } else {
         _rawAsetList = [];
@@ -1415,7 +1424,10 @@
   function resetAsetFilters() {
     ['asetSearchInput', 'asetGolonganFilter', 'asetTahunFilter', 'asetRoomFilter', 'asetPemegangFilter', 'asetConditionFilter', 'asetKelengkapanFilter'].forEach(id => {
       const el = document.getElementById(id);
-      if (el) el.value = '';
+      if (el) {
+        el.value = '';
+        if (el.tagName === 'SELECT') window.StitchPicker?.refresh?.(el);
+      }
     });
     _activeKibFilter = 'all';
     document.querySelectorAll('#asetKibTabs .aset-kib-tab').forEach(btn => {
@@ -1741,6 +1753,7 @@
   async function openBulkEditAsetModal() {
     const ids = [..._checkedAsetIds];
     if (!ids.length) return;
+    const selectedItems = _rawAsetList.filter(a => _checkedAsetIds.has(String(a.id)));
     let pegList = [];
     let ruangList = [];
     try {
@@ -1752,33 +1765,66 @@
       }
     } catch (_) {}
 
-    const pegOpts = '<option value="__KEEP__">— Tidak diubah —</option><option value="">(Kosongkan Pemegang)</option>' +
-      pegList.map(p => `<option value="${escapeAsetHtml(p.id)}">${escapeAsetHtml(p.nama)}</option>`).join('');
+    const pegOpts = '<option value="__KEEP__">— Tidak diubah —</option><option value="">(Kosongkan Pemegang / Inventaris Umum)</option>' +
+      pegList.map(p => `<option value="${escapeAsetHtml(p.id)}">${escapeAsetHtml(p.nama)} (${escapeAsetHtml(p.nip || '-')})</option>`).join('');
     const ruangOpts = '<option value="__KEEP__">— Tidak diubah —</option><option value="">(Kosongkan Ruangan)</option>' +
       ruangList.map(r => `<option value="${escapeAsetHtml(r.id)}">${escapeAsetHtml(r.nama_ruangan || r.nama)}</option>`).join('');
 
+    const previewChips = selectedItems.slice(0, 4).map(a =>
+      `<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-semibold text-[11px] max-w-[200px] truncate">${escapeAsetHtml(a.nama_barang || '-')}</span>`
+    ).join('') + (selectedItems.length > 4 ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono text-[11px] font-bold">+${selectedItems.length - 4} lainnya</span>` : '');
+
     const res = await Swal.fire({
       title: `Ubah Massal (${ids.length} Unit Aset)`,
-      width: 600,
+      width: 760,
       html: `
-        <div class="text-left space-y-3 text-xs">
-          <p class="text-slate-500">Hanya kolom yang diubah yang akan diterapkan ke <b>${ids.length}</b> aset terpilih.</p>
-          <div>
-            <label class="block font-bold mb-1">Pemegang Baru</label>
-            <select id="bulkAsetPeg" class="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs">${pegOpts}</select>
+        <div class="text-left space-y-4 text-xs">
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1.5">
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">Hanya kolom yang diisi/diubah yang akan diterapkan ke <b>${ids.length}</b> aset terpilih. Kolom lain tetap mempertahankan nilai aslinya.</div>
+            <div class="flex flex-wrap gap-1.5 pt-0.5">${previewChips}</div>
           </div>
-          <div>
-            <label class="block font-bold mb-1">Ruangan KIR Baru</label>
-            <select id="bulkAsetRuang" class="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs">${ruangOpts}</select>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Pemegang / PJ ASN Baru (Pihak Kedua BAST)</label>
+              <select id="bulkAsetPeg" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">${pegOpts}</select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Lokasi Ruangan (KIR) Baru</label>
+              <select id="bulkAsetRuang" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">${ruangOpts}</select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Kondisi Fisik Baru</label>
+              <select id="bulkAsetKondisi" class="w-full h-10 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                <option value="__KEEP__">— Tidak diubah —</option>
+                <option value="Baik">Baik</option>
+                <option value="Kurang Baik">Kurang Baik</option>
+                <option value="Rusak Berat">Rusak Berat</option>
+              </select>
+            </div>
           </div>
-          <div>
-            <label class="block font-bold mb-1">Kondisi Baru</label>
-            <select id="bulkAsetKondisi" class="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs">
-              <option value="__KEEP__">— Tidak diubah —</option>
-              <option value="Baik">Baik</option>
-              <option value="Kurang Baik">Kurang Baik</option>
-              <option value="Rusak Berat">Rusak Berat</option>
-            </select>
+
+          <div class="pt-3 border-t border-slate-200/70 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Tahun Perolehan</label>
+              <input id="bulkAsetTahun" type="number" placeholder="Kosongkan jika tetap" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Merk / Tipe (BAST)</label>
+              <input id="bulkAsetMerk" type="text" placeholder="Kosongkan jika tetap" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Bahan (KIR)</label>
+              <input id="bulkAsetBahan" type="text" placeholder="Kosongkan jika tetap" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Warna</label>
+              <input id="bulkAsetWarna" type="text" placeholder="Kosongkan jika tetap" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Keterangan</label>
+              <input id="bulkAsetKet" type="text" placeholder="Kosongkan jika tetap" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+            </div>
           </div>
         </div>
       `,
@@ -1786,16 +1832,28 @@
       confirmButtonText: `Terapkan ke ${ids.length} Unit`,
       cancelButtonText: 'Batal',
       confirmButtonColor: '#2563eb',
+      didOpen: (el) => {
+        if (!window.StitchPicker) return;
+        el.querySelectorAll('select').forEach(s => {
+          window.StitchPicker.enhanceSelect?.(s);
+          window.StitchPicker.refresh?.(s);
+        });
+      },
       preConfirm: () => ({
         peg: document.getElementById('bulkAsetPeg').value,
         ruang: document.getElementById('bulkAsetRuang').value,
         kondisi: document.getElementById('bulkAsetKondisi').value,
+        tahun: (document.getElementById('bulkAsetTahun')?.value || '').trim(),
+        merk: (document.getElementById('bulkAsetMerk')?.value || '').trim(),
+        bahan: (document.getElementById('bulkAsetBahan')?.value || '').trim(),
+        warna: (document.getElementById('bulkAsetWarna')?.value || '').trim(),
+        ket: (document.getElementById('bulkAsetKet')?.value || '').trim(),
       })
     });
     if (!res.isConfirmed || !res.value) return;
-    const { peg, ruang, kondisi } = res.value;
-    if (peg === '__KEEP__' && ruang === '__KEEP__' && kondisi === '__KEEP__') {
-      Swal.fire('Tidak Ada Perubahan', 'Pilih minimal 1 kolom untuk diubah.', 'info');
+    const { peg, ruang, kondisi, tahun, merk, bahan, warna, ket } = res.value;
+    if (peg === '__KEEP__' && ruang === '__KEEP__' && kondisi === '__KEEP__' && !tahun && !merk && !bahan && !warna && !ket) {
+      Swal.fire('Tidak Ada Perubahan', 'Pilih atau isi minimal 1 kolom untuk diubah.', 'info');
       return;
     }
 
@@ -1810,6 +1868,11 @@
         ruangan_id: ruang === '__KEEP__' ? (a.ruangan_id ?? null) : (ruang || null),
         kondisi: kondisi === '__KEEP__' ? (a.kondisi || 'Baik') : kondisi,
       };
+      if (tahun) body.tahunperolehan = tahun;
+      if (merk) body.merk_type = merk;
+      if (bahan) body.bahan = bahan;
+      if (warna) body.warna = warna;
+      if (ket) body.keterangan = ket;
       try {
         const r = await fetch('/api/simapo/bast-assign', {
           method: 'POST',
