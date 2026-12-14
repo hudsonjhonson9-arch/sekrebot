@@ -294,16 +294,19 @@
       </div>
 
       <!-- Baris Filter Pencarian -->
-      <div class="px-4 py-3 bg-surface-container-low/50 border-b border-outline-variant/25 flex flex-col md:flex-row items-center gap-2.5">
-        <div class="relative w-full md:flex-1">
+      <div class="px-4 py-3 bg-surface-container-low/50 border-b border-outline-variant/25 flex flex-col xl:flex-row items-center gap-2.5">
+        <div class="relative w-full xl:flex-1">
           <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">search</span>
           <input id="asetSearchInput" class="w-full h-9 pl-9 pr-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs placeholder:text-outline focus:outline-none focus:border-primary" placeholder="Cari register KIB, nama barang, pemegang, nopol, ruangan, atau merk..." type="text"/>
         </div>
-        <div class="flex items-center gap-2 w-full md:w-auto">
-          <select id="asetRoomFilter" class="h-9 flex-1 md:w-48 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer">
+        <div class="flex flex-wrap items-center gap-2 w-full xl:w-auto">
+          <select id="asetRoomFilter" class="h-9 flex-1 sm:flex-none sm:w-44 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer">
             <option value="">Semua Ruangan</option>
           </select>
-          <select id="asetConditionFilter" class="h-9 flex-1 md:w-40 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer">
+          <select id="asetPemegangFilter" class="h-9 flex-1 sm:flex-none sm:w-44 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer">
+            <option value="">Semua Pemegang</option>
+          </select>
+          <select id="asetConditionFilter" class="h-9 flex-1 sm:flex-none sm:w-36 px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer">
             <option value="">Semua Kondisi</option>
             <option value="baik">Baik</option>
             <option value="kurang">Kurang Baik</option>
@@ -315,18 +318,47 @@
         </div>
       </div>
 
+      <!-- Baris Aksi Pilihan & Ekspor Excel + QR -->
+      <div id="asetBulkBar" class="px-4 py-2.5 bg-surface-container-lowest border-b border-outline-variant/25 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span id="asetSelectedBadge" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 text-primary font-bold font-mono tabular-nums">0 dipilih</span>
+          <button id="asetSelectAllFilteredBtn" type="button" onclick="selectAllFilteredAset()" class="text-xs font-semibold text-primary hover:underline cursor-pointer">Pilih Semua Hasil</button>
+          <button id="asetClearSelBtn" type="button" onclick="clearAsetSelection()" class="hidden text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:underline cursor-pointer">Bersihkan</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="asetBulkBastBtn" type="button" onclick="openBastFromSelected()" disabled class="h-8 px-3 rounded-xl bg-[#2563eb] hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+            <span class="material-symbols-outlined text-[16px]">contract_edit</span>
+            <span id="asetBulkBastLabel">Buat Berita Acara</span>
+          </button>
+          <button id="asetExportExcelQrBtn" type="button" onclick="exportAsetExcelQr()" class="h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer" title="Unduh file Excel (.xlsx) dengan gambar QR Code langsung terlihat di sel">
+            <span class="material-symbols-outlined text-[16px]">qr_code_2</span>
+            <span id="asetExportExcelQrLabel">Ekspor Excel + QR</span>
+          </button>
+          <button id="asetBulkEditBtn" type="button" onclick="openBulkEditAsetModal()" disabled class="hidden h-8 px-3 rounded-xl bg-surface-container hover:bg-surface-container-high border border-outline-variant/30 text-on-surface text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+            <span class="material-symbols-outlined text-[16px]">edit_note</span>
+            <span>Ubah Massal</span>
+          </button>
+          <button id="asetBulkDeleteBtn" type="button" onclick="bulkDeleteSelectedAset()" disabled class="hidden h-8 px-3 rounded-xl bg-error/10 hover:bg-error/20 text-error text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+            <span class="material-symbols-outlined text-[16px]">delete</span>
+            <span>Hapus</span>
+          </button>
+        </div>
+      </div>
+
       <!-- Tabel Inventaris -->
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse">
           <thead>
-            <tr class="bg-surface-container-low text-on-surface-variant text-[11px] font-bold uppercase tracking-wider border-b border-outline-variant/30">
-              <th class="py-3 px-3 w-10 text-center">No</th>
-              <th class="py-3 px-3">Kode BMD &amp; Register</th>
-              <th class="py-3 px-3">Nama Barang &amp; Spesifikasi</th>
-              <th class="py-3 px-3">Lokasi KIR</th>
-              <th class="py-3 px-3">Pemegang</th>
-              <th class="py-3 px-3">Kondisi &amp; Thn</th>
-              <th class="py-3 px-3">Status</th>
+            <tr class="bg-surface-container-low text-on-surface-variant text-[11px] font-bold uppercase tracking-wider border-b border-outline-variant/30 select-none">
+              <th class="py-3 px-3 w-10 text-center">
+                <input id="asetCheckAllPage" type="checkbox" onchange="toggleAsetCheckPage(this.checked)" class="w-4 h-4 rounded accent-[#2563eb] cursor-pointer" title="Pilih semua di halaman ini" />
+              </th>
+              <th onclick="sortAsetTable('kode')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Kode BMD <span data-aset-sort="kode" class="font-mono text-[10px] opacity-60"></span></th>
+              <th onclick="sortAsetTable('nama')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Nama Barang &amp; Spesifikasi <span data-aset-sort="nama" class="font-mono text-[10px] opacity-60"></span></th>
+              <th onclick="sortAsetTable('ruangan')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Lokasi KIR <span data-aset-sort="ruangan" class="font-mono text-[10px] opacity-60"></span></th>
+              <th onclick="sortAsetTable('pemegang')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Pemegang <span data-aset-sort="pemegang" class="font-mono text-[10px] opacity-60"></span></th>
+              <th onclick="sortAsetTable('kondisi')" class="py-3 px-3 cursor-pointer hover:text-primary transition-colors">Kondisi &amp; Thn <span data-aset-sort="kondisi" class="font-mono text-[10px] opacity-60"></span></th>
+              <th onclick="sortAsetTable('nilai')" class="py-3 px-3 text-right cursor-pointer hover:text-primary transition-colors">Nilai <span data-aset-sort="nilai" class="font-mono text-[10px] opacity-60"></span></th>
               <th class="py-3 px-3 text-right">Aksi</th>
             </tr>
           </thead>
@@ -1157,6 +1189,8 @@
   let _asetPage = 1;
   const ASET_PAGE_SIZE = 15;
   let _selectedAset = null;
+  const _checkedAsetIds = new Set();
+  let _asetSort = { key: '', dir: 'asc' };
 
   function escapeAsetHtml(str) {
     return String(str ?? '')
@@ -1208,8 +1242,14 @@
         }
         _rawAsetList = unique;
 
+        const validIds = new Set(_rawAsetList.map(x => String(x.id)));
+        for (const id of [..._checkedAsetIds]) {
+          if (!validIds.has(id)) _checkedAsetIds.delete(id);
+        }
+
         updateAsetKpis(stats, _rawAsetList);
         populateAsetRoomFilter(_rawAsetList);
+        populateAsetPemegangFilter(_rawAsetList);
         applyAsetFilters();
       } else {
         _rawAsetList = [];
@@ -1282,6 +1322,16 @@
     if (rooms.includes(current)) sel.value = current;
   }
 
+  function populateAsetPemegangFilter(list) {
+    const sel = document.getElementById('asetPemegangFilter');
+    if (!sel) return;
+    const current = sel.value;
+    const holders = [...new Set(list.map(a => (a.nama_pemegang || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    sel.innerHTML = `<option value="">Semua Pemegang</option><option value="__NONE__">Tanpa Pemegang</option>` +
+      holders.map(h => `<option value="${escapeAsetHtml(h)}">${escapeAsetHtml(h)}</option>`).join('');
+    if (current === '__NONE__' || holders.includes(current)) sel.value = current;
+  }
+
   function setAsetKibFilter(kib) {
     _activeKibFilter = kib || 'all';
     _asetPage = 1;
@@ -1299,6 +1349,7 @@
   function setupAsetFilters() {
     const searchInput = document.getElementById('asetSearchInput');
     const roomFilter = document.getElementById('asetRoomFilter');
+    const pemegangFilter = document.getElementById('asetPemegangFilter');
     const condFilter = document.getElementById('asetConditionFilter');
 
     if (searchInput) {
@@ -1313,6 +1364,12 @@
         applyAsetFilters();
       });
     }
+    if (pemegangFilter) {
+      pemegangFilter.addEventListener('change', () => {
+        _asetPage = 1;
+        applyAsetFilters();
+      });
+    }
     if (condFilter) {
       condFilter.addEventListener('change', () => {
         _asetPage = 1;
@@ -1321,9 +1378,25 @@
     }
   }
 
+  function sortAsetTable(key) {
+    if (_asetSort.key === key) {
+      _asetSort.dir = _asetSort.dir === 'asc' ? 'desc' : 'asc';
+    } else {
+      _asetSort.key = key;
+      _asetSort.dir = key === 'nilai' ? 'desc' : 'asc';
+    }
+    document.querySelectorAll('[data-aset-sort]').forEach(el => {
+      const k = el.getAttribute('data-aset-sort');
+      el.textContent = k === _asetSort.key ? (_asetSort.dir === 'asc' ? '▲' : '▼') : '';
+    });
+    _asetPage = 1;
+    applyAsetFilters();
+  }
+
   function applyAsetFilters() {
     const q = (document.getElementById('asetSearchInput')?.value || '').toLowerCase().trim();
     const room = (document.getElementById('asetRoomFilter')?.value || '').trim();
+    const pemegang = (document.getElementById('asetPemegangFilter')?.value || '').trim();
     const cond = (document.getElementById('asetConditionFilter')?.value || '').toLowerCase().trim();
 
     _filteredAsetList = _rawAsetList.filter(a => {
@@ -1335,6 +1408,8 @@
       if (_activeKibFilter === 'servis' && !kLower.includes('rusak') && !kLower.includes('kurang')) return false;
 
       if (room && (a.nama_ruangan || '').trim() !== room) return false;
+      if (pemegang === '__NONE__' && (a.nama_pemegang || '').trim() !== '') return false;
+      if (pemegang && pemegang !== '__NONE__' && (a.nama_pemegang || '').trim() !== pemegang) return false;
 
       if (cond === 'baik' && (!kLower.includes('baik') || kLower.includes('kurang'))) return false;
       if (cond === 'kurang' && !kLower.includes('kurang')) return false;
@@ -1351,11 +1426,28 @@
       return true;
     });
 
+    if (_asetSort.key) {
+      const mul = _asetSort.dir === 'asc' ? 1 : -1;
+      _filteredAsetList.sort((a, b) => {
+        if (_asetSort.key === 'nilai') return ((Number(a.nilaiperolehan) || 0) - (Number(b.nilaiperolehan) || 0)) * mul;
+        const map = {
+          kode: x => String(x.kodebarang || x.nomorinventaris || ''),
+          nama: x => String(x.nama_barang || ''),
+          ruangan: x => String(x.nama_ruangan || ''),
+          pemegang: x => String(x.nama_pemegang || ''),
+          kondisi: x => `${x.kondisi || 'Baik'}-${x.tahunperolehan || 0}`
+        };
+        const fn = map[_asetSort.key];
+        return fn ? fn(a).localeCompare(fn(b), 'id') * mul : 0;
+      });
+    }
+
     const totalPages = Math.max(1, Math.ceil(_filteredAsetList.length / ASET_PAGE_SIZE));
     if (_asetPage > totalPages) _asetPage = totalPages;
 
     renderAsetRows(_filteredAsetList);
     renderAsetPagination();
+    updateAsetBulkBar();
 
     if (_filteredAsetList.length > 0) {
       const stillExists = _selectedAset && _filteredAsetList.some(a => String(a.id) === String(_selectedAset.id));
@@ -1373,6 +1465,8 @@
 
     if (items.length === 0) {
       tbody.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-on-surface-variant font-medium">Tidak ada aset yang sesuai kriteria filter atau pencarian.</td></tr>';
+      const checkAll = document.getElementById('asetCheckAllPage');
+      if (checkAll) checkAll.checked = false;
       return;
     }
 
@@ -1381,8 +1475,10 @@
 
     tbody.innerHTML = pageItems.map((a, localIdx) => {
       const globalIdx = start + localIdx;
+      const sid = String(a.id);
+      const isChecked = _checkedAsetIds.has(sid);
       const kib = `KIB-${getAssetKibCode(a)}`;
-      const nusp = a.nomorinventaris ? `NUSP: ${a.nomorinventaris}` : (a.kode_aset || '-');
+      const nusp = a.nomorinventaris ? `NUSP: ${a.nomorinventaris}` : (a.kodebarang || a.kode_aset || '-');
       const kondisi = a.kondisi || 'Baik';
       const kondisiLower = kondisi.toLowerCase();
       const badgeKondisi = kondisiLower.includes('rusak')
@@ -1396,60 +1492,448 @@
       const namaPemegang = (a.nama_pemegang || '').trim();
       const pjRuang = (a.penanggung_ruangan || '').trim();
       const pemegangFallback = a.status_pemegang || (a.no_polisi ? 'Dinas Operasional' : 'Inventaris Ruangan');
-      const isSelected = _selectedAset && String(_selectedAset.id) === String(a.id);
-      const rowHighlight = isSelected ? 'bg-primary-fixed/20' : 'hover:bg-surface-container-low/50';
+      const isSelected = _selectedAset && String(_selectedAset.id) === sid;
+      const rowHighlight = isChecked
+        ? 'bg-blue-50/70 dark:bg-blue-950/30'
+        : isSelected
+          ? 'bg-primary-fixed/20'
+          : 'hover:bg-surface-container-low/50';
 
       return `
         <tr onclick="selectAsetRow(${globalIdx})" class="${rowHighlight} transition-colors cursor-pointer">
-          <td class="py-3.5 px-space-md text-center font-mono tabular-nums text-on-surface-variant">${globalIdx + 1}</td>
-          <td class="py-3.5 px-space-md whitespace-nowrap">
-            <div class="flex items-center gap-space-xs">
-              <span class="material-symbols-outlined text-[18px] text-primary">qr_code_2</span>
+          <td onclick="event.stopPropagation()" class="py-3.5 px-3 text-center">
+            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleAsetCheck('${escapeAsetHtml(sid)}', this.checked)" class="w-4 h-4 rounded accent-[#2563eb] cursor-pointer" aria-label="Pilih ${escapeAsetHtml(a.nama_barang)}" />
+          </td>
+          <td class="py-3.5 px-3 whitespace-nowrap">
+            <div class="flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px] text-primary">qr_code_2</span>
               <span class="font-mono tabular-nums font-semibold text-primary">${escapeAsetHtml(kib)}</span>
             </div>
             <span class="font-mono text-[11px] text-on-surface-variant">${escapeAsetHtml(nusp)}</span>
           </td>
-          <td class="py-3.5 px-space-md">
+          <td class="py-3.5 px-3">
             <div class="font-title-md text-title-md text-on-surface leading-tight font-semibold">${escapeAsetHtml(a.nama_barang)}</div>
-            <div class="font-mono tabular-nums text-on-surface-variant text-[12px]">${escapeAsetHtml([a.no_polisi, a.merk_type, a.spesifikasi].filter(Boolean).join(' • ') || 'Spesifikasi Standar BMD')}</div>
+            <div class="font-mono tabular-nums text-on-surface-variant text-[11px]">${escapeAsetHtml([a.no_polisi, a.merk_type, a.spesifikasi].filter(Boolean).join(' • ') || 'Spesifikasi Standar BMD')}</div>
           </td>
-          <td class="py-3.5 px-space-md whitespace-nowrap">
+          <td class="py-3.5 px-3 whitespace-nowrap">
             <div class="font-label-md text-label-md text-on-surface font-medium">${escapeAsetHtml(ruangan)}</div>
             <span class="font-label-sm text-label-sm text-on-surface-variant">${escapeAsetHtml(pjRuang ? `PJ: ${pjRuang}` : 'Inventaris Ruangan')}</span>
           </td>
-          <td class="py-3.5 px-space-md whitespace-nowrap">
+          <td class="py-3.5 px-3 whitespace-nowrap">
             ${namaPemegang
               ? `<div class="font-label-md text-label-md text-on-surface font-semibold">${escapeAsetHtml(namaPemegang)}</div>${a.nip_pemegang ? `<span class="font-mono text-[11px] text-on-surface-variant">${escapeAsetHtml(a.nip_pemegang)}</span>` : ''}`
               : `<span class="font-label-sm text-label-sm text-on-surface-variant">${escapeAsetHtml(pemegangFallback)}</span>`}
           </td>
-          <td class="py-3.5 px-space-md whitespace-nowrap">
+          <td class="py-3.5 px-3 whitespace-nowrap">
             <span class="inline-flex items-center px-2 py-0.5 rounded-full font-label-sm text-label-sm font-bold ${badgeKondisi}">
               ${escapeAsetHtml(kondisi)}
             </span>
             <span class="font-mono text-[11px] text-on-surface-variant block mt-0.5">${escapeAsetHtml(thn)}</span>
           </td>
-          <td class="py-3.5 px-space-md whitespace-nowrap">
-            <span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-semibold">
-              <span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
-              Terdata
-            </span>
+          <td class="py-3.5 px-3 text-right whitespace-nowrap font-mono tabular-nums text-xs font-semibold text-on-surface">
+            ${escapeAsetHtml(formatAsetRupiah(a.nilaiperolehan))}
           </td>
-          <td class="py-3.5 px-space-md text-right whitespace-nowrap">
+          <td class="py-3.5 px-3 text-right whitespace-nowrap">
             <div class="inline-flex items-center gap-1">
-              <button type="button" onclick="event.stopPropagation(); window.AsetSettings?.openAssignUnitModal(_filteredAsetList[${globalIdx}])" class="p-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface transition-all cursor-pointer" title="Atur Ruangan, Pemegang &amp; Kondisi">
-                <span class="material-symbols-outlined text-[18px]">tune</span>
+              <button type="button" onclick="event.stopPropagation(); window.AsetBastKir?.openWithAssets(['${escapeAsetHtml(sid)}'])" class="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 transition-all cursor-pointer" title="Buat Berita Acara (BAST)">
+                <span class="material-symbols-outlined text-[17px]">contract_edit</span>
               </button>
-              <button type="button" onclick="event.stopPropagation(); openAsetBarcode(${globalIdx})" class="p-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary transition-all cursor-pointer" title="Cetak Label Barcode">
-                <span class="material-symbols-outlined text-[18px]">print</span>
+              <button type="button" onclick="event.stopPropagation(); window.AsetSettings?.openAssignUnitModal(_filteredAsetList[${globalIdx}])" class="p-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface transition-all cursor-pointer" title="Edit Detail, Ruangan &amp; Pemegang">
+                <span class="material-symbols-outlined text-[17px]">tune</span>
+              </button>
+              <button type="button" onclick="event.stopPropagation(); openAsetBarcode(${globalIdx})" class="p-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary transition-all cursor-pointer" title="Cetak Label QR">
+                <span class="material-symbols-outlined text-[17px]">print</span>
               </button>
               <button type="button" onclick="event.stopPropagation(); openAsetDetail(${globalIdx})" class="p-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant transition-all cursor-pointer" title="Lihat Detail">
-                <span class="material-symbols-outlined text-[18px]">visibility</span>
+                <span class="material-symbols-outlined text-[17px]">visibility</span>
               </button>
             </div>
           </td>
         </tr>
       `;
     }).join('');
+
+    const checkAll = document.getElementById('asetCheckAllPage');
+    if (checkAll) {
+      checkAll.checked = pageItems.length > 0 && pageItems.every(a => _checkedAsetIds.has(String(a.id)));
+    }
+  }
+
+  function toggleAsetCheck(id, checked) {
+    if (checked) _checkedAsetIds.add(String(id));
+    else _checkedAsetIds.delete(String(id));
+    renderAsetRows(_filteredAsetList);
+    updateAsetBulkBar();
+  }
+
+  function toggleAsetCheckPage(checked) {
+    const start = (_asetPage - 1) * ASET_PAGE_SIZE;
+    const pageItems = _filteredAsetList.slice(start, start + ASET_PAGE_SIZE);
+    pageItems.forEach(a => {
+      if (checked) _checkedAsetIds.add(String(a.id));
+      else _checkedAsetIds.delete(String(a.id));
+    });
+    renderAsetRows(_filteredAsetList);
+    updateAsetBulkBar();
+  }
+
+  function selectAllFilteredAset() {
+    _filteredAsetList.forEach(a => _checkedAsetIds.add(String(a.id)));
+    renderAsetRows(_filteredAsetList);
+    updateAsetBulkBar();
+  }
+
+  function clearAsetSelection() {
+    _checkedAsetIds.clear();
+    renderAsetRows(_filteredAsetList);
+    updateAsetBulkBar();
+  }
+
+  function updateAsetBulkBar() {
+    const n = _checkedAsetIds.size;
+    const totalFiltered = _filteredAsetList.length;
+    const badge = document.getElementById('asetSelectedBadge');
+    const clearBtn = document.getElementById('asetClearSelBtn');
+    const selAllBtn = document.getElementById('asetSelectAllFilteredBtn');
+    const bastBtn = document.getElementById('asetBulkBastBtn');
+    const bastLbl = document.getElementById('asetBulkBastLabel');
+    const qrLbl = document.getElementById('asetExportExcelQrLabel');
+    const editBtn = document.getElementById('asetBulkEditBtn');
+    const delBtn = document.getElementById('asetBulkDeleteBtn');
+
+    if (badge) {
+      badge.textContent = `${n} dipilih`;
+      badge.classList.toggle('hidden', n === 0);
+    }
+    if (clearBtn) clearBtn.classList.toggle('hidden', n === 0);
+    if (selAllBtn) selAllBtn.textContent = `Pilih Semua Hasil (${totalFiltered})`;
+    if (bastBtn) bastBtn.disabled = n === 0;
+    if (bastLbl) bastLbl.textContent = n > 0 ? `Buat Berita Acara (${n})` : 'Buat Berita Acara';
+    if (qrLbl) qrLbl.textContent = n > 0 ? `Ekspor Excel + QR (${n} Dipilih)` : `Ekspor Excel + QR (${totalFiltered})`;
+    if (editBtn) {
+      editBtn.disabled = n === 0;
+      editBtn.classList.toggle('hidden', n === 0);
+    }
+    if (delBtn) {
+      delBtn.disabled = n === 0;
+      delBtn.classList.toggle('hidden', n === 0);
+    }
+  }
+
+  function openBastFromSelected() {
+    const ids = [..._checkedAsetIds];
+    if (!ids.length) {
+      Swal.fire('Belum Ada Aset', 'Centang minimal 1 unit aset pada tabel untuk membuat Berita Acara.', 'info');
+      return;
+    }
+    window.AsetBastKir?.openWithAssets(ids);
+  }
+
+  async function openBulkEditAsetModal() {
+    const ids = [..._checkedAsetIds];
+    if (!ids.length) return;
+    let pegList = [];
+    let ruangList = [];
+    try {
+      const r = await fetch('/api/simapo/bast-list');
+      const j = await r.json();
+      if (j.ok && j.data) {
+        pegList = j.data.pegawai || [];
+        ruangList = j.data.ruangan || [];
+      }
+    } catch (_) {}
+
+    const pegOpts = '<option value="__KEEP__">— Tidak diubah —</option><option value="">(Kosongkan Pemegang)</option>' +
+      pegList.map(p => `<option value="${escapeAsetHtml(p.id)}">${escapeAsetHtml(p.nama)}</option>`).join('');
+    const ruangOpts = '<option value="__KEEP__">— Tidak diubah —</option><option value="">(Kosongkan Ruangan)</option>' +
+      ruangList.map(r => `<option value="${escapeAsetHtml(r.id)}">${escapeAsetHtml(r.nama_ruangan || r.nama)}</option>`).join('');
+
+    const res = await Swal.fire({
+      title: `Ubah Massal (${ids.length} Unit Aset)`,
+      width: 480,
+      html: `
+        <div class="text-left space-y-3 text-xs">
+          <p class="text-slate-500">Hanya kolom yang diubah yang akan diterapkan ke <b>${ids.length}</b> aset terpilih.</p>
+          <div>
+            <label class="block font-bold mb-1">Pemegang Baru</label>
+            <select id="bulkAsetPeg" class="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs">${pegOpts}</select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Ruangan KIR Baru</label>
+            <select id="bulkAsetRuang" class="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs">${ruangOpts}</select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Kondisi Baru</label>
+            <select id="bulkAsetKondisi" class="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs">
+              <option value="__KEEP__">— Tidak diubah —</option>
+              <option value="Baik">Baik</option>
+              <option value="Kurang Baik">Kurang Baik</option>
+              <option value="Rusak Berat">Rusak Berat</option>
+            </select>
+          </div>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: `Terapkan ke ${ids.length} Unit`,
+      cancelButtonText: 'Batal',
+      confirmButtonColor: '#2563eb',
+      preConfirm: () => ({
+        peg: document.getElementById('bulkAsetPeg').value,
+        ruang: document.getElementById('bulkAsetRuang').value,
+        kondisi: document.getElementById('bulkAsetKondisi').value,
+      })
+    });
+    if (!res.isConfirmed || !res.value) return;
+    const { peg, ruang, kondisi } = res.value;
+    if (peg === '__KEEP__' && ruang === '__KEEP__' && kondisi === '__KEEP__') {
+      Swal.fire('Tidak Ada Perubahan', 'Pilih minimal 1 kolom untuk diubah.', 'info');
+      return;
+    }
+
+    Swal.fire({ title: 'Menyimpan perubahan...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    let okCount = 0;
+    for (const id of ids) {
+      const a = _rawAsetList.find(x => String(x.id) === id);
+      if (!a) continue;
+      const body = {
+        aset_id: a.id,
+        pegawai_id: peg === '__KEEP__' ? (a.pegawai_id ?? null) : (peg || null),
+        ruangan_id: ruang === '__KEEP__' ? (a.ruangan_id ?? null) : (ruang || null),
+        kondisi: kondisi === '__KEEP__' ? (a.kondisi || 'Baik') : kondisi,
+      };
+      try {
+        const r = await fetch('/api/simapo/bast-assign', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const j = await r.json();
+        if (j.ok) okCount++;
+      } catch (_) {}
+    }
+    Swal.close();
+    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: `${okCount}/${ids.length} aset diperbarui`, showConfirmButton: false, timer: 2200 });
+    _checkedAsetIds.clear();
+    await loadRealAsetData();
+  }
+
+  async function bulkDeleteSelectedAset() {
+    const ids = [..._checkedAsetIds];
+    if (!ids.length) return;
+    const confirm = await Swal.fire({
+      icon: 'warning',
+      title: `Hapus ${ids.length} Unit Aset?`,
+      text: 'Data unit aset yang dihapus tidak dapat dikembalikan.',
+      showCancelButton: true,
+      confirmButtonText: `Ya, Hapus (${ids.length})`,
+      cancelButtonText: 'Batal',
+      confirmButtonColor: '#dc2626'
+    });
+    if (!confirm.isConfirmed) return;
+
+    Swal.fire({ title: 'Menghapus aset...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    let okCount = 0;
+    for (const id of ids) {
+      try {
+        const r = await fetch('/api/simapo/unit-delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id })
+        });
+        const j = await r.json();
+        if (j.ok) okCount++;
+      } catch (_) {}
+    }
+    Swal.close();
+    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: `${okCount}/${ids.length} aset dihapus`, showConfirmButton: false, timer: 2200 });
+    _checkedAsetIds.clear();
+    await loadRealAsetData();
+  }
+
+  function makeQrPngBase64(text, sizePx = 200) {
+    const QR = window.qrcode;
+    if (typeof QR !== 'function') return null;
+    const qr = QR(0, 'M');
+    qr.addData(String(text));
+    qr.make();
+    const count = qr.getModuleCount();
+    const margin = 2;
+    const total = count + margin * 2;
+    const scale = Math.max(2, Math.floor(sizePx / total));
+    const dim = total * scale;
+    const canvas = document.createElement('canvas');
+    canvas.width = dim;
+    canvas.height = dim;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, dim, dim);
+    ctx.fillStyle = '#000000';
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (qr.isDark(r, c)) {
+          ctx.fillRect((c + margin) * scale, (r + margin) * scale, scale, scale);
+        }
+      }
+    }
+    return canvas.toDataURL('image/png').split(',')[1];
+  }
+
+  async function exportAsetExcelQr() {
+    if (typeof window.ExcelJS === 'undefined') {
+      Swal.fire('Library Belum Siap', 'ExcelJS belum termuat. Silakan muat ulang halaman.', 'error');
+      return;
+    }
+    if (typeof window.qrcode !== 'function') {
+      Swal.fire('Library Belum Siap', 'Library QR Code belum termuat.', 'error');
+      return;
+    }
+    const list = _checkedAsetIds.size > 0
+      ? _rawAsetList.filter(a => _checkedAsetIds.has(String(a.id)))
+      : (_filteredAsetList.length ? _filteredAsetList : _rawAsetList);
+    if (!list.length) {
+      Swal.fire('Data Kosong', 'Tidak ada aset untuk diekspor.', 'info');
+      return;
+    }
+
+    Swal.fire({
+      title: `Menyiapkan Excel + QR (${list.length} unit)...`,
+      text: 'Membuat gambar QR Code untuk setiap aset.',
+      allowOutsideClick: false,
+      didOpen: () => Swal.showLoading()
+    });
+    await new Promise(r => setTimeout(r, 30));
+
+    try {
+      const wb = new window.ExcelJS.Workbook();
+      const ws = wb.addWorksheet('Daftar Aset + QR', {
+        views: [{ state: 'frozen', ySplit: 4 }]
+      });
+
+      const lastCol = 14;
+      ws.mergeCells(1, 1, 1, lastCol);
+      ws.getCell(1, 1).value = 'DAFTAR INVENTARIS ASET BMD & LABEL QR CODE — BAPPERIDA KABUPATEN SUMBA BARAT';
+      ws.getCell(1, 1).font = { name: 'Calibri', bold: true, size: 13, color: { argb: 'FF0F172A' } };
+      ws.getCell(1, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+      ws.getRow(1).height = 24;
+
+      ws.mergeCells(2, 1, 2, lastCol);
+      const modeText = _checkedAsetIds.size > 0 ? `Aset Dipilih (${list.length} unit)` : `Hasil Filter (${list.length} unit)`;
+      ws.getCell(2, 1).value = `${modeText} • Diekspor: ${new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })}`;
+      ws.getCell(2, 1).font = { name: 'Calibri', size: 10, color: { argb: 'FF475569' } };
+      ws.getCell(2, 1).alignment = { horizontal: 'center', vertical: 'middle' };
+      ws.getRow(2).height = 18;
+
+      const headers = [
+        'No', 'QR Code', 'Kode QR', 'Kode Barang', 'No. Inventaris', 'No. Register',
+        'Nama Barang', 'Merk / Tipe', 'No. Polisi', 'Tahun', 'Kondisi',
+        'Pemegang', 'Ruangan (KIR)', 'Nilai Perolehan (Rp)'
+      ];
+      const headerRow = ws.getRow(4);
+      headerRow.height = 26;
+      const thinBorder = {
+        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+      };
+      headers.forEach((h, idx) => {
+        const cell = headerRow.getCell(idx + 1);
+        cell.value = h;
+        cell.font = { name: 'Calibri', bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A8A' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        cell.border = thinBorder;
+      });
+
+      ws.columns = [
+        { width: 6 },  // No
+        { width: 17 }, // QR Code image
+        { width: 20 }, // Kode QR
+        { width: 20 }, // Kode Barang
+        { width: 20 }, // No Inventaris
+        { width: 12 }, // No Register
+        { width: 28 }, // Nama Barang
+        { width: 22 }, // Merk/Tipe
+        { width: 14 }, // No Polisi
+        { width: 9 },  // Tahun
+        { width: 14 }, // Kondisi
+        { width: 24 }, // Pemegang
+        { width: 22 }, // Ruangan
+        { width: 18 }, // Nilai
+      ];
+
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        const rowIdx = 5 + i;
+        const row = ws.getRow(rowIdx);
+        row.height = 88;
+        const qrText = String(a.qrcode || a.nomorinventaris || a.kodebarang || `SIMAPO-${a.id}`).trim();
+
+        const vals = [
+          i + 1,
+          '',
+          qrText,
+          a.kodebarang || '-',
+          a.nomorinventaris || '-',
+          a.no_register || '-',
+          a.nama_barang || '-',
+          [a.merk_type, a.model_jenis].filter(Boolean).join(' / ') || '-',
+          a.no_polisi || '-',
+          a.tahun_pembuatan || a.tahunperolehan || '-',
+          a.kondisi || 'Baik',
+          a.nama_pemegang || a.status_pemegang || (a.no_polisi ? 'Dinas Operasional' : 'Inventaris Ruangan'),
+          a.nama_ruangan || 'Operasional BAPPERIDA',
+          Number(a.nilaiperolehan) || 0
+        ];
+
+        vals.forEach((v, cIdx) => {
+          const cell = row.getCell(cIdx + 1);
+          cell.value = v;
+          cell.font = { name: 'Calibri', size: 10 };
+          cell.border = thinBorder;
+          cell.alignment = {
+            vertical: 'middle',
+            horizontal: [0, 1, 5, 8, 9, 10].includes(cIdx) ? 'center' : (cIdx === 13 ? 'right' : 'left'),
+            wrapText: true
+          };
+          if (cIdx === 13) cell.numFmt = '#,##0';
+        });
+
+        const base64 = makeQrPngBase64(qrText, 200);
+        if (base64) {
+          const imgId = wb.addImage({ base64, extension: 'png' });
+          ws.addImage(imgId, {
+            tl: { col: 1.12, row: rowIdx - 1 + 0.08 },
+            ext: { width: 102, height: 102 }
+          });
+        }
+      }
+
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      const suffix = _checkedAsetIds.size > 0 ? `Dipilih-${list.length}` : `Semua-${list.length}`;
+      link.download = `Daftar-Aset-QR-BAPPERIDA-${suffix}-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+      Swal.close();
+      Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'success',
+        title: `Excel + QR (${list.length} unit) berhasil diunduh`,
+        showConfirmButton: false,
+        timer: 2500
+      });
+    } catch (err) {
+      Swal.close();
+      Swal.fire('Gagal Ekspor Excel', err.message || 'Terjadi kesalahan saat membuat file Excel.', 'error');
+    }
   }
 
   function renderAsetPagination() {
@@ -1908,10 +2392,11 @@
   }
 </script>
 <script src="js/lib/qrcode.min.js"></script>
+<script src="js/lib/exceljs.min.js"></script>
 <script src="js/lib/pizzip.min.js"></script>
 <script src="js/lib/docxtemplater.min.js"></script>
 <script src="js/stitch-pickers.js"></script>
-<script src="js/stitch-aset-bast-kir.js?v=20261126"></script>
+<script src="js/stitch-aset-bast-kir.js?v=20261214"></script>
 <script src="js/stitch-aset-settings.js?v=20261210b"></script>
 
 </body></html>

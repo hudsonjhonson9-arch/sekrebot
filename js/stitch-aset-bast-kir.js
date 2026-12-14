@@ -11,7 +11,7 @@
 
   let _data = { pegawai: [], aset: [], ruangan: [], penandatangan: [] };
   let _history = [];
-  let _sel = { pe: '', ttd: '', incl: {} };
+  let _sel = { pe: '', ttd: '', incl: {}, customIds: null };
 
   function rupiah(n) {
     return (Number(n) || 0).toLocaleString('id-ID');
@@ -121,13 +121,47 @@
   function onPegawaiChange() {
     const peSel = d.getElementById('bastPegawaiSelect');
     _sel.pe = peSel ? peSel.value : '';
-    _sel.incl = {};
-    if (_sel.pe) {
-      (_data.aset || []).forEach((a) => {
-        if (String(a.pegawai_id || '') === String(_sel.pe)) _sel.incl[String(a.id)] = true;
-      });
+    if (!_sel.customIds || !_sel.customIds.length) {
+      _sel.incl = {};
+      if (_sel.pe) {
+        (_data.aset || []).forEach((a) => {
+          if (String(a.pegawai_id || '') === String(_sel.pe)) _sel.incl[String(a.id)] = true;
+        });
+      }
     }
     renderBastAsetList();
+  }
+
+  function clearCustomSelection() {
+    _sel.customIds = null;
+    onPegawaiChange();
+  }
+
+  async function openWithAssets(assetIds) {
+    const ids = [...new Set((assetIds || []).map((x) => String(x)).filter(Boolean))];
+    if (!ids.length) {
+      notify('info', 'Belum Ada Aset', 'Centang minimal 1 unit aset pada tabel terlebih dahulu.');
+      return;
+    }
+    if (w.AsetSettings && typeof w.AsetSettings.switchTab === 'function') {
+      w.AsetSettings.switchTab('bast-kir');
+    }
+    await load(true);
+    _sel.customIds = ids;
+    _sel.incl = {};
+    ids.forEach((id) => { _sel.incl[id] = true; });
+
+    const picked = (_data.aset || []).filter((a) => ids.includes(String(a.id)));
+    const pegIds = [...new Set(picked.map((a) => String(a.pegawai_id || '')).filter(Boolean))];
+    const peSel = d.getElementById('bastPegawaiSelect');
+    if (pegIds.length === 1 && peSel) {
+      _sel.pe = pegIds[0];
+      peSel.value = pegIds[0];
+      refreshPickersIn(d.getElementById('asetPanelBastKir'));
+    }
+    renderBastAsetList();
+    const panel = d.getElementById('asetPanelBastKir');
+    if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function toggleAset(id, checked) {
@@ -148,18 +182,36 @@
   function renderBastAsetList() {
     const box = d.getElementById('bastAsetChecklist');
     if (!box) return;
-    if (!_sel.pe) {
-      box.innerHTML = '<div class="py-6 text-center text-xs text-slate-400">Pilih pegawai (Pihak Kedua) untuk menampilkan daftar aset yang dipegang.</div>';
+    const hasCustom = Array.isArray(_sel.customIds) && _sel.customIds.length > 0;
+    if (!hasCustom && !_sel.pe) {
+      box.innerHTML = '<div class="py-6 text-center text-xs text-slate-400">Pilih pegawai (Pihak Kedua) atau centang aset di tab Inventaris lalu klik "Buat Berita Acara".</div>';
       updateBastSummary();
       return;
     }
-    const items = (_data.aset || []).filter((a) => String(a.pegawai_id || '') === String(_sel.pe));
+    let items = [];
+    if (hasCustom) {
+      const seen = new Set();
+      (_data.aset || []).forEach((a) => {
+        const sid = String(a.id);
+        if (_sel.customIds.includes(sid) || (_sel.pe && String(a.pegawai_id || '') === String(_sel.pe))) {
+          if (!seen.has(sid)) { seen.add(sid); items.push(a); }
+        }
+      });
+    } else {
+      items = (_data.aset || []).filter((a) => String(a.pegawai_id || '') === String(_sel.pe));
+    }
     if (!items.length) {
       box.innerHTML = '<div class="py-6 text-center text-xs text-slate-400">Pegawai ini belum tercatat memegang unit aset BMD. Tetapkan pemegang di tab Inventaris terlebih dahulu.</div>';
       updateBastSummary();
       return;
     }
-    box.innerHTML = items.map((a) => {
+    const banner = hasCustom
+      ? `<div class="flex items-center justify-between gap-2 px-3 py-2 mb-1 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-[11px] text-blue-700 dark:text-blue-300">
+          <span class="font-semibold">${_sel.customIds.length} unit dibawa dari Daftar Aset${!_sel.pe ? ' — pilih Pihak Kedua di atas' : ''}</span>
+          <button type="button" onclick="window.AsetBastKir?.clearCustomSelection()" class="font-bold underline hover:opacity-80 cursor-pointer shrink-0">Reset</button>
+        </div>`
+      : '';
+    box.innerHTML = banner + items.map((a) => {
       const checked = !!_sel.incl[String(a.id)];
       const sub = [a.kodebarang, a.merk_type || a.model_jenis, a.no_polisi, a.tahun_pembuatan || a.tahunperolehan].filter(Boolean).join(' • ');
       return `
@@ -599,6 +651,8 @@
     load,
     onPegawaiChange,
     toggleAset,
+    openWithAssets,
+    clearCustomSelection,
     suggestNomorBast,
     downloadBastDocx,
     redownloadHistory,
