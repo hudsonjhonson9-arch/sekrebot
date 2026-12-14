@@ -199,10 +199,10 @@
 
     const swalRes = await w.Swal.fire({
       title: `Edit Detail & Pemegang: ${esc(asset.nama_barang || 'Aset')}`,
-      width: 660,
+      width: 860,
       html: `
-        <div class="text-left space-y-3 text-xs max-h-[65vh] overflow-y-auto pr-1">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div class="text-left space-y-3 text-xs max-h-[68vh] overflow-y-auto pr-1">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             <div>
               <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Nomor Inventaris</label>
               <input id="swAsInv" type="text" value="${esc(asset.nomorinventaris || '')}" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono">
@@ -237,7 +237,7 @@
             </div>
           </div>
 
-          <div class="pt-2 border-t border-slate-200/70 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="pt-2 border-t border-slate-200/70 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             <div>
               <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Merk / Tipe (BAST)</label>
               <input id="swAsMerk" type="text" value="${esc(asset.merk_type || '')}" placeholder="ASUS / Toyota / Canon" class="w-full h-9 px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">

@@ -170,13 +170,46 @@
     updateBastSummary();
   }
 
+  function isKendaraanAsset(a) {
+    if (!a) return false;
+    const kode = String(a.kodebarang || '').trim();
+    const text = `${a.kategori_nama || ''} ${a.nama_barang || ''} ${a.model_jenis || ''}`;
+    return Boolean(a.no_polisi || a.no_rangka || a.no_mesin)
+      || /^1\.3\.2\.02\b/.test(kode)
+      || /\b(kendaraan|sepeda\s*motor|motor|mobil|minibus|mini\s*bus|pickup|pick\s*up|truk|toyota|honda|yamaha|suzuki|mitsubishi|daihatsu|isuzu|hilux|rush|avanza|innova|strada)\b/i.test(text);
+  }
+
+  function resolveBastTemplateType(items) {
+    const mode = d.getElementById('bastJenisSelect')?.value || 'auto';
+    if (mode === 'kendaraan' || mode === 'umum') return mode;
+    if (!items || !items.length) return 'umum';
+    const kendCount = items.filter(isKendaraanAsset).length;
+    return kendCount > 0 && kendCount >= Math.ceil(items.length / 2) ? 'kendaraan' : 'umum';
+  }
+
   function updateBastSummary() {
     const el = d.getElementById('bastSelectedSummary');
-    if (!el) return;
     const ids = Object.keys(_sel.incl);
     const items = (_data.aset || []).filter((a) => ids.includes(String(a.id)));
     const total = items.reduce((s, a) => s + (Number(a.nilaiperolehan) || 0), 0);
-    el.textContent = `${items.length} unit dipilih • Total Rp ${rupiah(total)}`;
+    if (el) el.textContent = `${items.length} unit dipilih • Total Rp ${rupiah(total)}`;
+
+    const badge = d.getElementById('bastDetectedBadge');
+    const jenis = resolveBastTemplateType(items);
+    if (badge) {
+      const isKend = jenis === 'kendaraan';
+      badge.textContent = isKend ? 'Template: Kendaraan Dinas' : 'Template: Peralatan / BMD Umum';
+      badge.className = isKend
+        ? 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'
+        : 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300';
+    }
+    const perlInp = d.getElementById('bastPerlengkapanInput');
+    if (perlInp && !perlInp.dataset.userEdited) {
+      perlInp.placeholder = jenis === 'kendaraan'
+        ? 'STNK, Kunci Kontak, Surat Ketetapan Pajak Kendaraan Bermotor'
+        : 'Unit barang beserta kelengkapannya';
+    }
+    renderBastPreview();
   }
 
   function renderBastAsetList() {
@@ -206,7 +239,7 @@
       return;
     }
     const banner = hasCustom
-      ? `<div class="flex items-center justify-between gap-2 px-3 py-2 mb-1 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-[11px] text-blue-700 dark:text-blue-300">
+      ? `<div class="lg:col-span-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-[11px] text-blue-700 dark:text-blue-300">
           <span class="font-semibold">${_sel.customIds.length} unit dibawa dari Daftar Aset${!_sel.pe ? ' — pilih Pihak Kedua di atas' : ''}</span>
           <button type="button" onclick="window.AsetBastKir?.clearCustomSelection()" class="font-bold underline hover:opacity-80 cursor-pointer shrink-0">Reset</button>
         </div>`
@@ -228,28 +261,34 @@
     updateBastSummary();
   }
 
-  function buildBastTags() {
+  function buildBastTags(silent = false) {
     const peId = _sel.pe || d.getElementById('bastPegawaiSelect')?.value || '';
     const ttdId = d.getElementById('bastPenandatanganSelect')?.value || _sel.ttd || '';
     const pe = findPegawai(peId);
     const ttd = findPenandatangan(ttdId);
-    if (!pe) { notify('warning', 'Perhatian', 'Pilih pegawai (Pihak Kedua) terlebih dahulu.'); return null; }
-    if (!ttd) { notify('warning', 'Perhatian', 'Pilih penandatangan (Pihak Pertama) terlebih dahulu.'); return null; }
+    if (!silent && !pe) { notify('warning', 'Perhatian', 'Pilih pegawai (Pihak Kedua) terlebih dahulu.'); return null; }
+    if (!silent && !ttd) { notify('warning', 'Perhatian', 'Pilih penandatangan (Pihak Pertama) terlebih dahulu.'); return null; }
 
     const ids = Object.keys(_sel.incl);
     const items = (_data.aset || []).filter((a) => ids.includes(String(a.id)));
-    if (!items.length) { notify('warning', 'Perhatian', 'Pilih minimal 1 unit aset untuk dimasukkan ke Berita Acara.'); return null; }
+    if (!silent && !items.length) { notify('warning', 'Perhatian', 'Pilih minimal 1 unit aset untuk dimasukkan ke Berita Acara.'); return null; }
 
     const nomor = (d.getElementById('bastNomorInput')?.value || '').trim();
-    if (!nomor) { notify('warning', 'Perhatian', 'Isi nomor Berita Acara terlebih dahulu.'); return null; }
+    if (!silent && !nomor) { notify('warning', 'Perhatian', 'Isi nomor Berita Acara terlebih dahulu.'); return null; }
     const tgl = d.getElementById('bastTanggalInput')?.value || new Date().toISOString().slice(0, 10);
     const tempat = (d.getElementById('bastTempatInput')?.value || 'Waikabubak').trim();
     const alamat = 'Waikabubak, Kabupaten Sumba Barat';
+    const templateType = resolveBastTemplateType(items);
+    const perlInput = (d.getElementById('bastPerlengkapanInput')?.value || '').trim();
+    const perlengkapan = perlInput || (templateType === 'kendaraan'
+      ? 'STNK, Kunci Kontak, Surat Ketetapan Pajak Kendaraan Bermotor'
+      : 'Unit barang beserta kelengkapannya');
 
     const asets = items.map((a, i) => {
-      const isKend = /kendaraan/i.test(a.kategori_nama || '') || !!a.no_polisi;
+      const isKend = isKendaraanAsset(a);
       return {
         No: i + 1,
+        NamaBarang: a.nama_barang || a.model_jenis || '-',
         ModelJenis: a.model_jenis || a.nama_barang || '-',
         MerkType: a.merk_type || (isKend ? 'Kendaraan Roda ' + (a.roda || '4') : '-'),
         Warna: a.warna || '-',
@@ -257,37 +296,188 @@
         NoRangka: a.no_rangka || '-',
         NoMesin: a.no_mesin || '-',
         KodeBarang: a.kodebarang || '-',
+        NoRegister: a.no_register || a.nomorinventaris || '-',
         NoPolisi: a.no_polisi || '-',
+        Kondisi: a.kondisi || 'Baik',
+        Harga: rupiah(a.nilaiperolehan),
+        Keterangan: a.keterangan || a.nama_ruangan || '-',
         Roda: Number(a.roda) > 2 ? 4 : 2,
+        _jenis: templateType,
       };
     });
     const firstRoda = Number((items[0] && items[0].roda) || 4);
 
     return {
-      pe, ttd, nomor, tgl, tempat,
+      pe: pe || { nama: '(Belum dipilih)', nip: '-', jabatan: '-' },
+      ttd: ttd || { nama: '(Belum dipilih)', nip: '-', jabatan: '-' },
+      nomor: nomor || '___/BAST-BMD/BAPPERIDA/' + new Date().getFullYear(),
+      tgl, tempat, templateType,
       totalAset: asets.length,
       totalNilai: items.reduce((s, a) => s + (Number(a.nilaiperolehan) || 0), 0),
       tags: {
-        Nomor: nomor,
+        Nomor: nomor || '___/BAST-BMD/BAPPERIDA/' + new Date().getFullYear(),
         HariTanggal: hariTanggal(tgl),
         Tempat: tempat,
-        P1Nama: ttd.nama || '', P1NIP: String(ttd.nip || ''), P1Jabatan: ttd.jabatan || '', P1Alamat: alamat,
-        P2Nama: pe.nama || '', P2NIP: String(pe.nip || ''), P2Jabatan: pe.jabatan || '', P2Alamat: alamat,
+        P1Nama: ttd?.nama || '(Pilih Pihak Pertama)', P1NIP: String(ttd?.nip || '-'), P1Jabatan: ttd?.jabatan || '-', P1Alamat: alamat,
+        P2Nama: pe?.nama || '(Pilih Pihak Kedua)', P2NIP: String(pe?.nip || '-'), P2Jabatan: pe?.jabatan || '-', P2Alamat: alamat,
         JumlahUnit: jumlahUnit(asets.length),
         RodaText: rodaText(firstRoda),
+        Perlengkapan: perlengkapan,
         asets,
       },
     };
   }
 
-  async function renderAndDownloadDocx(tags, filename) {
+  function buildBastPreviewHtml(built) {
+    const t = built.tags;
+    const isKend = built.templateType === 'kendaraan';
+    const judulSub = isKend
+      ? 'SERAH TERIMA PEMEGANG KENDARAAN DINAS'
+      : 'SERAH TERIMA PEMEGANG BARANG MILIK DAERAH';
+    const kalimatSerah = isKend
+      ? `Dengan ini PIHAK PERTAMA menyerahkan <b>${esc(t.JumlahUnit)}</b> unit kendaraan dinas roda <b>${esc(t.RodaText)}</b> milik Pemerintah Kabupaten Sumba Barat kepada PIHAK KEDUA sebagai pemegang kendaraan dinas dan PIHAK KEDUA menerima kendaraan dinas tersebut dari PIHAK PERTAMA dalam keadaan BAIK untuk dipergunakan dalam menunjang pelaksanaan tugas pada BAPPERIDA Kabupaten Sumba Barat.`
+      : `Dengan ini PIHAK PERTAMA menyerahkan <b>${esc(t.JumlahUnit)}</b> unit Barang Milik Daerah milik Pemerintah Kabupaten Sumba Barat kepada PIHAK KEDUA sebagai pemegang/penanggung jawab barang dan PIHAK KEDUA menerima barang tersebut dari PIHAK PERTAMA dalam keadaan BAIK untuk dipergunakan dalam menunjang pelaksanaan tugas pada BAPPERIDA Kabupaten Sumba Barat.`;
+
+    const thStyle = 'border:1px solid #334155;padding:5px 6px;background:#f1f5f9;font-weight:700;text-align:center;font-size:11px;';
+    const tdStyle = 'border:1px solid #cbd5e1;padding:5px 6px;font-size:11px;vertical-align:top;';
+
+    const tableHead = isKend
+      ? `<tr>
+          <th style="${thStyle}">No</th><th style="${thStyle}">Model / Jenis</th><th style="${thStyle}">Merk / Type</th>
+          <th style="${thStyle}">Warna</th><th style="${thStyle}">Tahun</th><th style="${thStyle}">No. Rangka</th>
+          <th style="${thStyle}">No. Mesin</th><th style="${thStyle}">Kode Barang</th><th style="${thStyle}">No. Polisi</th>
+        </tr>`
+      : `<tr>
+          <th style="${thStyle}">No</th><th style="${thStyle}">Nama Barang</th><th style="${thStyle}">Merk / Type</th>
+          <th style="${thStyle}">Kode Barang</th><th style="${thStyle}">Reg.</th><th style="${thStyle}">Tahun</th>
+          <th style="${thStyle}">Kondisi</th><th style="${thStyle}">Harga (Rp)</th><th style="${thStyle}">Keterangan</th>
+        </tr>`;
+
+    const tableRows = t.asets.length
+      ? t.asets.map((a) => isKend
+        ? `<tr>
+            <td style="${tdStyle}text-align:center;">${a.No}</td>
+            <td style="${tdStyle}">${esc(a.ModelJenis)}</td>
+            <td style="${tdStyle}">${esc(a.MerkType)}</td>
+            <td style="${tdStyle}text-align:center;">${esc(a.Warna)}</td>
+            <td style="${tdStyle}text-align:center;">${esc(a.Tahun)}</td>
+            <td style="${tdStyle}font-family:monospace;">${esc(a.NoRangka)}</td>
+            <td style="${tdStyle}font-family:monospace;">${esc(a.NoMesin)}</td>
+            <td style="${tdStyle}font-family:monospace;">${esc(a.KodeBarang)}</td>
+            <td style="${tdStyle}text-align:center;font-weight:700;">${esc(a.NoPolisi)}</td>
+          </tr>`
+        : `<tr>
+            <td style="${tdStyle}text-align:center;">${a.No}</td>
+            <td style="${tdStyle}font-weight:600;">${esc(a.NamaBarang)}</td>
+            <td style="${tdStyle}">${esc(a.MerkType)}</td>
+            <td style="${tdStyle}font-family:monospace;">${esc(a.KodeBarang)}</td>
+            <td style="${tdStyle}text-align:center;font-family:monospace;">${esc(a.NoRegister)}</td>
+            <td style="${tdStyle}text-align:center;">${esc(a.Tahun)}</td>
+            <td style="${tdStyle}text-align:center;">${esc(a.Kondisi)}</td>
+            <td style="${tdStyle}text-align:right;font-family:monospace;">${esc(a.Harga)}</td>
+            <td style="${tdStyle}">${esc(a.Keterangan)}</td>
+          </tr>`).join('')
+      : `<tr><td colspan="9" style="${tdStyle}text-align:center;color:#94a3b8;padding:14px;">Belum ada unit aset dicentang.</td></tr>`;
+
+    return `
+      <div style="font-family:'Times New Roman',Georgia,serif;color:#0f172a;line-height:1.5;font-size:13px;">
+        <div style="text-align:center;border-bottom:3px double #0f172a;padding-bottom:8px;margin-bottom:14px;">
+          <div style="font-size:13px;font-weight:700;letter-spacing:0.4px;">PEMERINTAH KABUPATEN SUMBA BARAT</div>
+          <div style="font-size:15px;font-weight:800;letter-spacing:0.3px;">BADAN PERENCANAAN PEMBANGUNAN, RISET DAN INOVASI DAERAH</div>
+          <div style="font-size:11px;">JALAN WEEKAROU NO. - TELP. 0387 ( 21124 ) W A I K A B U B A K</div>
+        </div>
+        <div style="text-align:center;margin-bottom:14px;">
+          <div style="font-size:14px;font-weight:700;text-decoration:underline;">BERITA ACARA</div>
+          <div style="font-size:13px;font-weight:700;">${judulSub}</div>
+          <div style="font-size:12px;">Nomor : <b>${esc(t.Nomor)}</b></div>
+        </div>
+        <p style="margin:0 0 10px;text-align:justify;">${esc(t.HariTanggal)}</p>
+        <table style="width:100%;border-collapse:collapse;margin:0 0 6px 16px;font-size:12.5px;">
+          <tr><td style="width:90px;padding:1px 0;">Nama</td><td style="width:14px;">:</td><td><b>${esc(t.P1Nama)}</b></td></tr>
+          <tr><td style="padding:1px 0;">NIP</td><td>:</td><td>${esc(t.P1NIP)}</td></tr>
+          <tr><td style="padding:1px 0;">Jabatan</td><td>:</td><td>${esc(t.P1Jabatan)}</td></tr>
+          <tr><td style="padding:1px 0;">Alamat</td><td>:</td><td>${esc(t.P1Alamat)}</td></tr>
+        </table>
+        <p style="margin:0 0 10px;">Selanjutnya disebut <b>PIHAK PERTAMA</b></p>
+        <table style="width:100%;border-collapse:collapse;margin:0 0 6px 16px;font-size:12.5px;">
+          <tr><td style="width:90px;padding:1px 0;">Nama</td><td style="width:14px;">:</td><td><b>${esc(t.P2Nama)}</b></td></tr>
+          <tr><td style="padding:1px 0;">NIP</td><td>:</td><td>${esc(t.P2NIP)}</td></tr>
+          <tr><td style="padding:1px 0;">Jabatan</td><td>:</td><td>${esc(t.P2Jabatan)}</td></tr>
+          <tr><td style="padding:1px 0;">Alamat</td><td>:</td><td>${esc(t.P2Alamat)}</td></tr>
+        </table>
+        <p style="margin:0 0 10px;">Selanjutnya disebut <b>PIHAK KEDUA</b></p>
+        <p style="margin:0 0 8px;text-align:justify;">${kalimatSerah}</p>
+        <p style="margin:0 0 6px;">Adapun identitas barang tersebut adalah sebagai berikut :</p>
+        <div style="overflow-x:auto;margin-bottom:10px;">
+          <table style="width:100%;border-collapse:collapse;">
+            <thead>${tableHead}</thead>
+            <tbody>${tableRows}</tbody>
+          </table>
+        </div>
+        <p style="margin:0 0 4px;">Dengan rincian perlengkapan barang : <b>${esc(t.Perlengkapan)}</b></p>
+        <ol style="margin:6px 0 10px 18px;padding:0;text-align:justify;font-size:12.5px;">
+          <li>PIHAK KEDUA bertanggung jawab atas barang beserta perlengkapannya dengan seluruh risiko yang melekat pada barang tersebut.</li>
+          <li>PIHAK KEDUA bersedia dan wajib mengembalikan barang dimaksud pada saat berakhirnya jangka waktu penggunaan atau berakhirnya masa jabatan.</li>
+          <li>Kehilangan barang sebagai akibat dari kesalahan atau kelalaian atau penyimpangan dari ketentuan, menjadi tanggung jawab PIHAK KEDUA dengan sanksi sesuai ketentuan peraturan perundang-undangan.</li>
+        </ol>
+        <p style="margin:0 0 18px;">Demikian Berita Acara ini dibuat di ${esc(t.Tempat)} untuk dipergunakan sebagaimana mestinya.</p>
+        <table style="width:100%;border-collapse:collapse;text-align:center;font-size:12.5px;margin-top:8px;">
+          <tr>
+            <td style="width:50%;">PIHAK PERTAMA,</td>
+            <td style="width:50%;">PIHAK KEDUA,</td>
+          </tr>
+          <tr><td style="height:56px;"></td><td></td></tr>
+          <tr>
+            <td><b><u>${esc(t.P1Nama)}</u></b><br/>NIP. ${esc(t.P1NIP)}</td>
+            <td><b><u>${esc(t.P2Nama)}</u></b><br/>NIP. ${esc(t.P2NIP)}</td>
+          </tr>
+        </table>
+      </div>
+    `;
+  }
+
+  function renderBastPreview() {
+    const body = d.getElementById('bastLivePreviewBody');
+    const wrap = d.getElementById('bastLivePreviewWrap');
+    if (!body || !wrap || wrap.classList.contains('hidden')) return;
+    const built = buildBastTags(true);
+    if (!built) return;
+    body.innerHTML = buildBastPreviewHtml(built);
+  }
+
+  function toggleBastPreview(forceOpen) {
+    const wrap = d.getElementById('bastLivePreviewWrap');
+    if (!wrap) return;
+    const open = typeof forceOpen === 'boolean' ? forceOpen : wrap.classList.contains('hidden');
+    wrap.classList.toggle('hidden', !open);
+    const btnLbl = d.getElementById('bastPreviewToggleLabel');
+    if (btnLbl) btnLbl.textContent = open ? 'Tutup Pratinjau' : 'Pratinjau BAST';
+    if (open) {
+      renderBastPreview();
+      wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }
+
+  function printBastPreview() {
+    const built = buildBastTags(true);
+    if (!built) return;
+    const win = w.open('', '_blank', 'width=900,height=720');
+    if (!win) { notify('warning', 'Pop-up Diblokir', 'Izinkan pop-up browser untuk mencetak pratinjau BAST.'); return; }
+    win.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>BAST ${esc(built.nomor)}</title>
+      <style>@page{size:A4 portrait;margin:18mm 18mm;}body{margin:0;padding:16px;background:#fff;}</style>
+      </head><body>${buildBastPreviewHtml(built)}<script>window.onload=()=>setTimeout(()=>window.print(),250);</script></body></html>`);
+    win.document.close();
+  }
+
+  async function renderAndDownloadDocx(tags, filename, templateType = 'kendaraan') {
     if (!w.PizZip || !w.docxtemplater) {
       notify('error', 'Library Belum Siap', 'PizZip / docxtemplater belum dimuat. Muat ulang halaman.');
       return false;
     }
     try {
-      const tp = await fetch('/bast_template.docx');
-      if (!tp.ok) throw new Error('Template BAST tidak ditemukan (HTTP ' + tp.status + ')');
+      const tplUrl = templateType === 'umum' ? '/bast_umum_template.docx' : '/bast_template.docx';
+      const tp = await fetch(tplUrl);
+      if (!tp.ok) throw new Error(`Template BAST (${tplUrl}) tidak ditemukan (HTTP ${tp.status})`);
       const buf = await tp.arrayBuffer();
       const zip = new w.PizZip(buf);
       const Docx = w.docxtemplater.default || w.docxtemplater;
@@ -314,7 +504,7 @@
   }
 
   async function downloadBastDocx(saveArchive) {
-    const built = buildBastTags();
+    const built = buildBastTags(false);
     if (!built) return;
     if (saveArchive) {
       try {
@@ -354,9 +544,10 @@
         return;
       }
     }
-    const fname = 'BAST_' + built.nomor.replace(/[^A-Za-z0-9._-]/g, '_') + '.docx';
-    const ok = await renderAndDownloadDocx(built.tags, fname);
-    if (ok && saveArchive) notify('success', 'BAST Diarsipkan & Diunduh', `Nomor ${built.nomor} berhasil dibuat.`);
+    const suffix = built.templateType === 'umum' ? 'BMD' : 'Kendaraan';
+    const fname = `BAST_${suffix}_` + built.nomor.replace(/[^A-Za-z0-9._-]/g, '_') + '.docx';
+    const ok = await renderAndDownloadDocx(built.tags, fname, built.templateType);
+    if (ok && saveArchive) notify('success', 'BAST Diarsipkan & Diunduh', `Nomor ${built.nomor} (${built.templateType === 'umum' ? 'Peralatan/BMD' : 'Kendaraan'}) berhasil dibuat.`);
   }
 
   async function redownloadHistory(idx) {
@@ -364,7 +555,13 @@
     if (!h) return;
     let daftar = [];
     try { daftar = Array.isArray(h.daftar_aset) ? h.daftar_aset : JSON.parse(h.daftar_aset || '[]'); } catch { daftar = []; }
-    const firstRoda = Number((daftar[0] && daftar[0].Roda) || 4);
+    const first = daftar[0] || {};
+    const templateType = first._jenis === 'umum'
+      ? 'umum'
+      : first._jenis === 'kendaraan'
+        ? 'kendaraan'
+        : (first.NoPolisi && first.NoPolisi !== '-' ? 'kendaraan' : (first.NamaBarang ? 'umum' : 'kendaraan'));
+    const firstRoda = Number(first.Roda || 4);
     const tglIso = String(h.tanggal || h.createdat || '').slice(0, 10);
     const alamat = 'Waikabubak, Kabupaten Sumba Barat';
     const tags = {
@@ -375,10 +572,13 @@
       P2Nama: h.pegawai_nama || '', P2NIP: String(h.pegawai_nip || ''), P2Jabatan: h.pegawai_jabatan || '', P2Alamat: h.pegawai_alamat || alamat,
       JumlahUnit: jumlahUnit(daftar.length || Number(h.total_aset) || 0),
       RodaText: rodaText(firstRoda),
+      Perlengkapan: templateType === 'kendaraan'
+        ? 'STNK, Kunci Kontak, Surat Ketetapan Pajak Kendaraan Bermotor'
+        : 'Unit barang beserta kelengkapannya',
       asets: daftar,
     };
     const fname = 'BAST_' + String(h.nomor || 'arsip').replace(/[^A-Za-z0-9._-]/g, '_') + '.docx';
-    await renderAndDownloadDocx(tags, fname);
+    await renderAndDownloadDocx(tags, fname, templateType);
   }
 
   function renderHistoryTable() {
@@ -653,6 +853,10 @@
     toggleAset,
     openWithAssets,
     clearCustomSelection,
+    updateBastSummary,
+    renderBastPreview,
+    toggleBastPreview,
+    printBastPreview,
     suggestNomorBast,
     downloadBastDocx,
     redownloadHistory,
