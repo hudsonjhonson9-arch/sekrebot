@@ -183,20 +183,8 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
       }
       const persenBaik = totalUnit > 0 ? ((kondisiBaik / totalUnit) * 100).toFixed(1) + '%' : '100%';
 
-      // Personal assets assigned to this employee
+      // Personal assets strictly assigned to this employee (no shared operational vehicles mixed in)
       const personalAssets = [...pRes.rows];
-
-      // If user has fewer than 3 personal assets, also fetch BAPPERIDA shared / operational vehicle assets
-      if (personalAssets.length < 3) {
-        // Append operational assets avoiding duplicates
-        const existingIds = new Set(personalAssets.map(a => a.id));
-        for (const op of opRes.rows) {
-          if (!existingIds.has(op.id)) {
-            personalAssets.push(op);
-            existingIds.add(op.id);
-          }
-        }
-      }
 
       return res.json({
         ok: true,
@@ -206,7 +194,7 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
           kondisiKurang,
           kondisiRusak,
           persenBaik,
-          userHeldCount: personalAssets.filter(a => a.status_pemegang === 'Dipegang Pribadi').length || personalAssets.length,
+          userHeldCount: personalAssets.length,
           borrowedCount: (pjmRes.rows || []).length
         },
         personalAssets,
@@ -450,6 +438,112 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
     } catch (err) {
       console.error('[stitch-api] arsip/mobile-data error:', err);
       return res.status(500).json({ ok: false, message: 'Gagal memuat data arsip: ' + err.message });
+    }
+  });
+
+  // 15. KERTAS KERJA PKS (peta-ekonomi parity: Program -> Kegiatan -> Sub Kegiatan -> Output -> Periode)
+  router.get('/pks/tahun', async (_req, res) => {
+    try {
+      const { rows } = await query(`
+        SELECT t.tahun FROM public.pks_tahun t
+        WHERE EXISTS (SELECT 1 FROM public.pks_program p WHERE p.tahun = t.tahun)
+        ORDER BY t.tahun DESC
+      `);
+      const now = new Date().getFullYear();
+      const nums = rows.map(r => Number(r.tahun)).filter(Boolean);
+      for (const y of [now + 1, now, now - 1]) {
+        if (!nums.includes(y)) nums.push(y);
+      }
+      const unik = [...new Set(nums)];
+      const filled = new Set(rows.map(r => Number(r.tahun)));
+      return res.json({
+        ok: true,
+        tahun: [...unik.filter(y => filled.has(y)), ...unik.filter(y => !filled.has(y))],
+      });
+    } catch (err) {
+      console.error('[stitch-api] pks/tahun error:', err);
+      const now = new Date().getFullYear();
+      return res.json({ ok: true, tahun: [now, now - 1] });
+    }
+  });
+
+  router.get('/pks/tree', async (req, res) => {
+    const tahun = parseInt(req.query.tahun, 10) || new Date().getFullYear();
+    try {
+      const [progRes, kegRes, subRes, kkRes] = await Promise.all([
+        query('SELECT id, kode, nama, urutan, tahun FROM public.pks_program WHERE tahun = $1 ORDER BY urutan, kode', [tahun]),
+        query('SELECT id, program_id, kode, nama, urutan FROM public.pks_kegiatan WHERE tahun = $1 ORDER BY urutan, kode', [tahun]),
+        query(`SELECT id, kegiatan_id, kode, nama, urutan, indikator, target, pagu, kode_rekening,
+                      realisasi, status_validasi, catatan_validasi
+               FROM public.pks_subkegiatan WHERE tahun = $1 ORDER BY urutan, kode`, [tahun]),
+        query(`SELECT k.id, k.subkegiatan_id, k.nama, k.indikator, k.frekuensi,
+                      k.target_per_tahun, k.pic_id, k.keterangan,
+                      COALESCE(ul.username, k.pic_id) AS pic_nama, ul.bidang AS pic_unit,
+                      p.id AS periode_id, p.periode, p.periode_label,
+                      TO_CHAR(p.deadline, 'YYYY-MM-DD') AS deadline, p.is_wajib,
+                      p.doc_id, p.catatan, p.uploaded_by, p.uploaded_at,
+                      d.judul AS doc_judul, d.status AS doc_status, d.link_file AS doc_link, d.files AS doc_files
+               FROM public.kertas_kerja k
+               JOIN public.pks_subkegiatan s ON s.id = k.subkegiatan_id
+               LEFT JOIN public.user_list ul ON ul."NIP" = k.pic_id
+               LEFT JOIN public.kertas_kerja_periode p ON p.kertas_kerja_id = k.id AND p.tahun = $1
+               LEFT JOIN public.bapperida_dokumen d ON d.id = p.doc_id
+               WHERE s.tahun = $1 AND k.is_active
+               ORDER BY k.id, p.periode`, [tahun]),
+      ]);
+
+      const outputs = new Map();
+      for (const r of kkRes.rows) {
+        if (!outputs.has(r.id)) {
+          outputs.set(r.id, {
+            id: r.id, subkegiatan_id: r.subkegiatan_id, nama: r.nama, indikator: r.indikator,
+            frekuensi: r.frekuensi, target_per_tahun: r.target_per_tahun,
+            pic_id: r.pic_id, pic_nama: r.pic_nama, pic_unit: r.pic_unit,
+            keterangan: r.keterangan, periods: [],
+          });
+        }
+        if (r.periode_id != null) {
+          let fileUrl = r.doc_link || '';
+          if (!fileUrl && r.doc_files) {
+            try {
+              const parsed = typeof r.doc_files === 'string' ? JSON.parse(r.doc_files) : r.doc_files;
+              if (Array.isArray(parsed) && parsed[0]?.url) fileUrl = parsed[0].url;
+            } catch (_) {}
+          }
+          outputs.get(r.id).periods.push({
+            id: r.periode_id, periode: r.periode, periode_label: r.periode_label,
+            deadline: r.deadline, is_wajib: r.is_wajib, doc_id: r.doc_id,
+            doc_judul: r.doc_judul, doc_status: r.doc_status, doc_url: fileUrl,
+            catatan: r.catatan, uploaded_by: r.uploaded_by, uploaded_at: r.uploaded_at,
+          });
+        }
+      }
+
+      const outputsBySub = new Map();
+      for (const o of outputs.values()) {
+        if (!outputsBySub.has(o.subkegiatan_id)) outputsBySub.set(o.subkegiatan_id, []);
+        outputsBySub.get(o.subkegiatan_id).push(o);
+      }
+
+      const subByKeg = new Map();
+      for (const s of subRes.rows) {
+        subByKeg.set(s.id, { ...s, outputs: outputsBySub.get(s.id) || [] });
+      }
+
+      const tree = progRes.rows.map(p => ({
+        ...p,
+        kegiatan: kegRes.rows
+          .filter(k => k.program_id === p.id)
+          .map(k => ({
+            ...k,
+            subkegiatan: subRes.rows.filter(s => s.kegiatan_id === k.id).map(s => subByKeg.get(s.id)),
+          })),
+      }));
+
+      return res.json({ ok: true, tahun, tree });
+    } catch (err) {
+      console.error('[stitch-api] pks/tree error:', err);
+      return res.status(500).json({ ok: false, message: 'Gagal memuat Kertas Kerja PKS: ' + err.message });
     }
   });
 }

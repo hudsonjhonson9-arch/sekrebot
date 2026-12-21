@@ -199,10 +199,12 @@
 
   function resolveBastTemplateType(items) {
     const mode = d.getElementById('bastJenisSelect')?.value || 'auto';
-    if (mode === 'kendaraan' || mode === 'umum') return mode;
+    if (mode === 'kendaraan' || mode === 'umum' || mode === 'campuran') return mode;
     if (!items || !items.length) return 'umum';
     const kendCount = items.filter(isKendaraanAsset).length;
-    return kendCount > 0 && kendCount >= Math.ceil(items.length / 2) ? 'kendaraan' : 'umum';
+    const umumCount = items.length - kendCount;
+    if (kendCount > 0 && umumCount > 0) return 'campuran';
+    return kendCount > 0 ? 'kendaraan' : 'umum';
   }
 
   function updateBastSummary() {
@@ -215,15 +217,20 @@
     const badge = d.getElementById('bastDetectedBadge');
     const jenis = resolveBastTemplateType(items);
     if (badge) {
-      const isKend = jenis === 'kendaraan';
-      badge.textContent = isKend ? 'Template: Kendaraan Dinas' : 'Template: Peralatan / BMD Umum';
-      badge.className = isKend
-        ? 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'
-        : 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300';
+      if (jenis === 'campuran') {
+        badge.textContent = 'Template: Campuran (2 Tabel: Kendaraan + Peralatan)';
+        badge.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300';
+      } else if (jenis === 'kendaraan') {
+        badge.textContent = 'Template: Kendaraan Dinas';
+        badge.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300';
+      } else {
+        badge.textContent = 'Template: Peralatan / BMD Umum';
+        badge.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300';
+      }
     }
     const perlInp = d.getElementById('bastPerlengkapanInput');
     if (perlInp && !perlInp.dataset.userEdited) {
-      perlInp.placeholder = jenis === 'kendaraan'
+      perlInp.placeholder = (jenis === 'kendaraan' || jenis === 'campuran')
         ? 'STNK, Surat Ketetapan Pajak Kendaraan Bermotor'
         : 'Opsional (kosongkan jika tidak ada perlengkapan khusus)';
     }
@@ -298,14 +305,14 @@
     const alamat = 'Waikabubak, Kabupaten Sumba Barat';
     const templateType = resolveBastTemplateType(items);
     const perlInput = (d.getElementById('bastPerlengkapanInput')?.value || '').trim();
-    const perlengkapan = perlInput || (templateType === 'kendaraan'
+    const perlengkapan = perlInput || ((templateType === 'kendaraan' || templateType === 'campuran')
       ? 'STNK, Surat Ketetapan Pajak Kendaraan Bermotor'
       : '');
 
-    const asets = items.map((a, i) => {
+    const mapAssetRow = (a, idx, itemJenis) => {
       const isKend = isKendaraanAsset(a);
       return {
-        No: i + 1,
+        No: idx + 1,
         NamaBarang: a.nama_barang || a.model_jenis || '-',
         ModelJenis: a.model_jenis || a.nama_barang || '-',
         MerkType: a.merk_type || (isKend ? 'Kendaraan Roda ' + (a.roda || '4') : '-'),
@@ -321,9 +328,14 @@
         Keterangan: a.keterangan || a.nama_ruangan || '-',
         Roda: Number(a.roda) > 2 ? 4 : 2,
         _jenis: templateType,
+        _itemTipe: itemJenis,
       };
-    });
-    const firstRoda = Number((items[0] && items[0].roda) || 4);
+    };
+
+    const asets = items.map((a, i) => mapAssetRow(a, i, isKendaraanAsset(a) ? 'kendaraan' : 'umum'));
+    const kendaraanList = items.filter(isKendaraanAsset).map((a, i) => mapAssetRow(a, i, 'kendaraan'));
+    const umumList = items.filter((a) => !isKendaraanAsset(a)).map((a, i) => mapAssetRow(a, i, 'umum'));
+    const firstRoda = Number((kendaraanList[0] && kendaraanList[0].Roda) || (items[0] && items[0].roda) || 4);
 
     return {
       pe: pe || { nama: '(Belum dipilih)', nip: '-', jabatan: '-' },
@@ -339,41 +351,42 @@
         P1Nama: ttd?.nama || '(Pilih Pihak Pertama)', P1NIP: String(ttd?.nip || '-'), P1Jabatan: ttd?.jabatan || '-', P1Alamat: alamat,
         P2Nama: pe?.nama || '(Pilih Pihak Kedua)', P2NIP: String(pe?.nip || '-'), P2Jabatan: pe?.jabatan || '-', P2Alamat: alamat,
         JumlahUnit: jumlahUnit(asets.length),
+        JumlahKendaraan: jumlahUnit(kendaraanList.length),
+        JumlahUmum: jumlahUnit(umumList.length),
         RodaText: rodaText(firstRoda),
         Perlengkapan: perlengkapan,
         asets,
+        kendaraan: kendaraanList,
+        umum: umumList,
       },
     };
   }
 
   function buildBastPreviewHtml(built) {
     const t = built.tags;
+    const isMix = built.templateType === 'campuran';
     const isKend = built.templateType === 'kendaraan';
     const judulSub = isKend
       ? 'SERAH TERIMA PEMEGANG KENDARAAN DINAS'
       : 'SERAH TERIMA PEMEGANG BARANG MILIK DAERAH';
-    const kalimatSerah = isKend
-      ? `Dengan ini <b>PIHAK PERTAMA</b> menyerahkan <b>${esc(t.JumlahUnit)}</b> unit kendaraan dinas roda <b>${esc(t.RodaText)}</b> milik Pemerintah Kabupaten Sumba Barat kepada <b>PIHAK KEDUA</b> sebagai pemegang kendaraan dinas dan <b>PIHAK KEDUA</b> menerima kendaraan dinas tersebut dari <b>PIHAK PERTAMA</b> dalam keadaan BAIK untuk dipergunakan pada BAPPERIDA Kabupaten Sumba Barat.`
-      : `Dengan ini <b>PIHAK PERTAMA</b> menyerahkan sebanyak <b>${esc(t.JumlahUnit)}</b> item barang inventaris milik Pemerintah Kabupaten Sumba Barat kepada <b>PIHAK KEDUA</b> sebagai pemegang barang dan <b>PIHAK KEDUA</b> menerima barang tersebut dari <b>PIHAK PERTAMA</b> dalam keadaan BAIK untuk dipergunakan pada BAPPERIDA Kabupaten Sumba Barat.`;
+    const kalimatSerah = isMix
+      ? `Dengan ini <b>PIHAK PERTAMA</b> menyerahkan <b>${esc(t.JumlahKendaraan)}</b> unit kendaraan dinas dan <b>${esc(t.JumlahUmum)}</b> item barang inventaris milik Pemerintah Kabupaten Sumba Barat kepada <b>PIHAK KEDUA</b> sebagai pemegang kendaraan dan barang, dan <b>PIHAK KEDUA</b> menerima kendaraan dan barang tersebut dari <b>PIHAK PERTAMA</b> dalam keadaan BAIK untuk dipergunakan pada BAPPERIDA Kabupaten Sumba Barat.`
+      : isKend
+        ? `Dengan ini <b>PIHAK PERTAMA</b> menyerahkan <b>${esc(t.JumlahUnit)}</b> unit kendaraan dinas roda <b>${esc(t.RodaText)}</b> milik Pemerintah Kabupaten Sumba Barat kepada <b>PIHAK KEDUA</b> sebagai pemegang kendaraan dinas dan <b>PIHAK KEDUA</b> menerima kendaraan dinas tersebut dari <b>PIHAK PERTAMA</b> dalam keadaan BAIK untuk dipergunakan pada BAPPERIDA Kabupaten Sumba Barat.`
+        : `Dengan ini <b>PIHAK PERTAMA</b> menyerahkan sebanyak <b>${esc(t.JumlahUnit)}</b> item barang inventaris milik Pemerintah Kabupaten Sumba Barat kepada <b>PIHAK KEDUA</b> sebagai pemegang barang dan <b>PIHAK KEDUA</b> menerima barang tersebut dari <b>PIHAK PERTAMA</b> dalam keadaan BAIK untuk dipergunakan pada BAPPERIDA Kabupaten Sumba Barat.`;
 
     const thStyle = 'border:1px solid #334155;padding:5px 6px;background:#f1f5f9;font-weight:700;text-align:center;font-size:11px;';
     const tdStyle = 'border:1px solid #cbd5e1;padding:5px 6px;font-size:11px;vertical-align:top;';
 
-    const tableHead = isKend
-      ? `<tr>
-          <th style="${thStyle}">No</th><th style="${thStyle}">Model / Jenis</th><th style="${thStyle}">Merk / Type</th>
-          <th style="${thStyle}">Warna</th><th style="${thStyle}">Tahun</th><th style="${thStyle}">No. Rangka</th>
-          <th style="${thStyle}">No. Mesin</th><th style="${thStyle}">Kode Barang</th><th style="${thStyle}">No. Polisi</th>
-        </tr>`
-      : `<tr>
-          <th style="${thStyle}">No</th><th style="${thStyle}">Nama Barang</th><th style="${thStyle}">Merk / Type</th>
-          <th style="${thStyle}">Kode Barang</th><th style="${thStyle}">Reg.</th><th style="${thStyle}">Tahun</th>
-          <th style="${thStyle}">Kondisi</th><th style="${thStyle}">Harga (Rp)</th><th style="${thStyle}">Keterangan</th>
-        </tr>`;
-
-    const tableRows = t.asets.length
-      ? t.asets.map((a) => isKend
-        ? `<tr>
+    const renderKendTable = (list) => `
+      <div style="overflow-x:auto;margin-bottom:10px;">
+        <table style="width:100%;border-collapse:collapse;">
+          <thead><tr>
+            <th style="${thStyle}">No</th><th style="${thStyle}">Model / Jenis</th><th style="${thStyle}">Merk / Type</th>
+            <th style="${thStyle}">Warna</th><th style="${thStyle}">Tahun</th><th style="${thStyle}">No. Rangka</th>
+            <th style="${thStyle}">No. Mesin</th><th style="${thStyle}">Kode Barang</th><th style="${thStyle}">No. Polisi</th>
+          </tr></thead>
+          <tbody>${list.length ? list.map((a) => `<tr>
             <td style="${tdStyle}text-align:center;">${a.No}</td>
             <td style="${tdStyle}">${esc(a.ModelJenis)}</td>
             <td style="${tdStyle}">${esc(a.MerkType)}</td>
@@ -383,8 +396,19 @@
             <td style="${tdStyle}font-family:monospace;">${esc(a.NoMesin)}</td>
             <td style="${tdStyle}font-family:monospace;">${esc(a.KodeBarang)}</td>
             <td style="${tdStyle}text-align:center;font-weight:700;">${esc(a.NoPolisi)}</td>
-          </tr>`
-        : `<tr>
+          </tr>`).join('') : `<tr><td colspan="9" style="${tdStyle}text-align:center;color:#94a3b8;padding:12px;">Belum ada kendaraan dicentang.</td></tr>`}</tbody>
+        </table>
+      </div>`;
+
+    const renderUmumTable = (list) => `
+      <div style="overflow-x:auto;margin-bottom:10px;">
+        <table style="width:100%;border-collapse:collapse;">
+          <thead><tr>
+            <th style="${thStyle}">No</th><th style="${thStyle}">Nama Barang</th><th style="${thStyle}">Merk / Type</th>
+            <th style="${thStyle}">Kode Barang</th><th style="${thStyle}">Reg.</th><th style="${thStyle}">Tahun</th>
+            <th style="${thStyle}">Kondisi</th><th style="${thStyle}">Harga (Rp)</th><th style="${thStyle}">Keterangan</th>
+          </tr></thead>
+          <tbody>${list.length ? list.map((a) => `<tr>
             <td style="${tdStyle}text-align:center;">${a.No}</td>
             <td style="${tdStyle}font-weight:600;">${esc(a.NamaBarang)}</td>
             <td style="${tdStyle}">${esc(a.MerkType)}</td>
@@ -394,8 +418,16 @@
             <td style="${tdStyle}text-align:center;">${esc(a.Kondisi)}</td>
             <td style="${tdStyle}text-align:right;font-family:monospace;">${esc(a.Harga)}</td>
             <td style="${tdStyle}">${esc(a.Keterangan)}</td>
-          </tr>`).join('')
-      : `<tr><td colspan="9" style="${tdStyle}text-align:center;color:#94a3b8;padding:14px;">Belum ada unit aset dicentang.</td></tr>`;
+          </tr>`).join('') : `<tr><td colspan="9" style="${tdStyle}text-align:center;color:#94a3b8;padding:12px;">Belum ada barang inventaris dicentang.</td></tr>`}</tbody>
+        </table>
+      </div>`;
+
+    const tablesHtml = isMix
+      ? `<p style="margin:6px 0 4px;font-weight:700;">A. Kendaraan Dinas</p>${renderKendTable(t.kendaraan || [])}
+         <p style="margin:8px 0 4px;font-weight:700;">B. Barang Inventaris / Peralatan</p>${renderUmumTable(t.umum || [])}`
+      : isKend
+        ? renderKendTable(t.asets || [])
+        : renderUmumTable(t.asets || []);
 
     return `
       <div style="font-family:'Times New Roman',Georgia,serif;color:#0f172a;line-height:1.5;font-size:13px;">
@@ -426,12 +458,7 @@
         <p style="margin:0 0 10px;">Selanjutnya disebut <b>PIHAK KEDUA</b></p>
         <p style="margin:0 0 8px;text-align:justify;">${kalimatSerah}</p>
         <p style="margin:0 0 6px;">Adapun identitas barang tersebut adalah sebagai berikut :</p>
-        <div style="overflow-x:auto;margin-bottom:10px;">
-          <table style="width:100%;border-collapse:collapse;">
-            <thead>${tableHead}</thead>
-            <tbody>${tableRows}</tbody>
-          </table>
-        </div>
+        ${tablesHtml}
         ${t.Perlengkapan ? `<p style="margin:0 0 4px;">Dengan rincian perlengkapan barang : <b>${esc(t.Perlengkapan)}</b></p>` : ''}
         <ol style="margin:6px 0 10px 18px;padding:0;text-align:justify;font-size:12.5px;">
           <li>PIHAK KEDUA bertanggung jawab atas barang beserta perlengkapannya dengan seluruh risiko yang melekat pada barang tersebut.</li>
@@ -493,7 +520,11 @@
       return false;
     }
     try {
-      const tplUrl = templateType === 'umum' ? '/bast_umum_template.docx' : '/bast_template.docx';
+      const tplUrl = templateType === 'campuran'
+        ? '/bast_campuran_template.docx'
+        : templateType === 'umum'
+          ? '/bast_umum_template.docx'
+          : '/bast_template.docx';
       const tp = await fetch(tplUrl);
       if (!tp.ok) throw new Error(`Template BAST (${tplUrl}) tidak ditemukan (HTTP ${tp.status})`);
       const buf = await tp.arrayBuffer();
@@ -574,12 +605,16 @@
     let daftar = [];
     try { daftar = Array.isArray(h.daftar_aset) ? h.daftar_aset : JSON.parse(h.daftar_aset || '[]'); } catch { daftar = []; }
     const first = daftar[0] || {};
-    const templateType = first._jenis === 'umum'
-      ? 'umum'
-      : first._jenis === 'kendaraan'
-        ? 'kendaraan'
-        : (first.NoPolisi && first.NoPolisi !== '-' ? 'kendaraan' : (first.NamaBarang ? 'umum' : 'kendaraan'));
-    const firstRoda = Number(first.Roda || 4);
+    const templateType = first._jenis === 'campuran'
+      ? 'campuran'
+      : first._jenis === 'umum'
+        ? 'umum'
+        : first._jenis === 'kendaraan'
+          ? 'kendaraan'
+          : (first.NoPolisi && first.NoPolisi !== '-' ? 'kendaraan' : (first.NamaBarang ? 'umum' : 'kendaraan'));
+    const kendList = daftar.filter((x) => x._itemTipe === 'kendaraan' || (x.NoPolisi && x.NoPolisi !== '-')).map((x, i) => ({ ...x, No: i + 1 }));
+    const umumList = daftar.filter((x) => !(x._itemTipe === 'kendaraan' || (x.NoPolisi && x.NoPolisi !== '-'))).map((x, i) => ({ ...x, No: i + 1 }));
+    const firstRoda = Number((kendList[0] && kendList[0].Roda) || first.Roda || 4);
     const tglIso = String(h.tanggal || h.createdat || '').slice(0, 10);
     const alamat = 'Waikabubak, Kabupaten Sumba Barat';
     const tags = {
@@ -589,11 +624,15 @@
       P1Nama: h.penandatangan_nama || '', P1NIP: String(h.penandatangan_nip || ''), P1Jabatan: h.penandatangan_jabatan || '', P1Alamat: h.penandatangan_alamat || alamat,
       P2Nama: h.pegawai_nama || '', P2NIP: String(h.pegawai_nip || ''), P2Jabatan: h.pegawai_jabatan || '', P2Alamat: h.pegawai_alamat || alamat,
       JumlahUnit: jumlahUnit(daftar.length || Number(h.total_aset) || 0),
+      JumlahKendaraan: jumlahUnit(kendList.length),
+      JumlahUmum: jumlahUnit(umumList.length),
       RodaText: rodaText(firstRoda),
-      Perlengkapan: templateType === 'kendaraan'
-        ? 'STNK, Kunci Kontak, Surat Ketetapan Pajak Kendaraan Bermotor'
-        : 'Unit barang beserta kelengkapannya',
+      Perlengkapan: (templateType === 'kendaraan' || templateType === 'campuran')
+        ? 'STNK, Surat Ketetapan Pajak Kendaraan Bermotor'
+        : '',
       asets: daftar,
+      kendaraan: kendList,
+      umum: umumList,
     };
     const fname = 'BAST_' + String(h.nomor || 'arsip').replace(/[^A-Za-z0-9._-]/g, '_') + '.docx';
     await renderAndDownloadDocx(tags, fname, templateType);

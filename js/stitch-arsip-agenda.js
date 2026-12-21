@@ -111,6 +111,7 @@
     dokumen: { crumb: 'Arsip Digital • Dokumen', fabLabel: 'Tambah Dokumen', fabIcon: 'add' },
     'agenda-surat': { crumb: 'Arsip Digital • Agenda Surat', fabLabel: 'Catat Surat', fabIcon: 'mail' },
     'agenda-sppd': { crumb: 'Arsip Digital • Agenda SPPD', fabLabel: 'Catat SPPD', fabIcon: 'flight_takeoff' },
+    'kertas-kerja': { crumb: 'Arsip Digital • Kertas Kerja PKS', fabLabel: 'Tambah Dokumen', fabIcon: 'upload_file' },
   };
 
   function togglePanel(el, show) {
@@ -1057,6 +1058,7 @@
     togglePanel(d.getElementById('arsipPanelDokumen'), next === 'dokumen');
     togglePanel(d.getElementById('arsipPanelAgendaSurat'), next === 'agenda-surat');
     togglePanel(d.getElementById('arsipPanelAgendaSppd'), next === 'agenda-sppd');
+    togglePanel(d.getElementById('arsipPanelKertasKerja'), next === 'kertas-kerja');
 
     d.querySelectorAll('[data-arsip-tab-btn]').forEach((btn) => {
       const act = btn.dataset.arsipTabBtn === next;
@@ -1078,6 +1080,7 @@
 
     if (next === 'agenda-surat') loadAgendaSurat();
     if (next === 'agenda-sppd') loadAgendaSppd();
+    if (next === 'kertas-kerja') w.ArsipKertasKerja?.init();
   }
 
   function handleFabClick() {
