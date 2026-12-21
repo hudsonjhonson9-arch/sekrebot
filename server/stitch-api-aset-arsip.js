@@ -546,4 +546,282 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
       return res.status(500).json({ ok: false, message: 'Gagal memuat Kertas Kerja PKS: ' + err.message });
     }
   });
+
+  // 16. KERTAS KERJA PKS CRUD (Program / Kegiatan / Sub Kegiatan / Output / Periode / Tautan)
+  const PKS_LEVELS = {
+    program: { table: 'public.pks_program', parentCol: null, label: 'Program' },
+    kegiatan: { table: 'public.pks_kegiatan', parentCol: 'program_id', label: 'Kegiatan' },
+    subkegiatan: { table: 'public.pks_subkegiatan', parentCol: 'kegiatan_id', label: 'Sub Kegiatan' },
+  };
+
+  const NAMA_BULAN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const NAMA_TW = ['', 'I', 'II', 'III', 'IV'];
+  const isoDate = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+  function buildPeriodePlan(frekuensi, tahun, targetPerTahun) {
+    const f = String(frekuensi || 'Tahunan').toLowerCase();
+    if (f === 'bulanan') {
+      return Array.from({ length: 12 }, (_, i) => ({ periode: i + 1, label: NAMA_BULAN[i + 1], deadline: isoDate(tahun, i + 1, lastDay(tahun, i + 1)) }));
+    }
+    if (f === 'triwulanan') {
+      return [1, 2, 3, 4].map(i => ({ periode: i, label: `Triwulan ${NAMA_TW[i]}`, deadline: isoDate(tahun, i * 3, lastDay(tahun, i * 3)) }));
+    }
+    if (f === 'semesteran') {
+      return [
+        { periode: 1, label: 'Semester I', deadline: isoDate(tahun, 6, 30) },
+        { periode: 2, label: 'Semester II', deadline: isoDate(tahun, 12, 31) },
+      ];
+    }
+    const n = Math.max(1, Math.min(24, parseInt(targetPerTahun, 10) || 1));
+    if (f === 'tahunan' || n === 1) {
+      return [{ periode: 1, label: `Tahun ${tahun}`, deadline: isoDate(tahun, 12, 31) }];
+    }
+    return Array.from({ length: n }, (_, i) => ({ periode: i + 1, label: `Tahap ${i + 1}`, deadline: isoDate(tahun, 12, 31) }));
+  }
+
+  router.post('/pks/:level', async (req, res) => {
+    const cfg = PKS_LEVELS[req.params.level];
+    if (!cfg) return res.status(404).json({ ok: false, message: 'Level PKS tidak dikenal.' });
+    const b = req.body || {};
+    const kode = String(b.kode || '').trim();
+    const nama = String(b.nama || '').trim();
+    const tahun = parseInt(b.tahun, 10) || new Date().getFullYear();
+    const parentId = b.parent_id ? parseInt(b.parent_id, 10) : null;
+    if (!kode || !nama) return res.status(400).json({ ok: false, message: 'Kode dan nama wajib diisi.' });
+    if (cfg.parentCol && !parentId) return res.status(400).json({ ok: false, message: `Induk ${cfg.label} wajib dipilih.` });
+
+    try {
+      await query('INSERT INTO public.pks_tahun (tahun) VALUES ($1) ON CONFLICT (tahun) DO NOTHING', [tahun]);
+      const urRes = cfg.parentCol
+        ? await query(`SELECT COALESCE(MAX(urutan), 0) + 1 AS next FROM ${cfg.table} WHERE tahun = $1 AND ${cfg.parentCol} = $2`, [tahun, parentId])
+        : await query(`SELECT COALESCE(MAX(urutan), 0) + 1 AS next FROM ${cfg.table} WHERE tahun = $1`, [tahun]);
+      const urutan = Number(urRes.rows[0]?.next) || 1;
+      const cols = ['kode', 'nama', 'urutan', 'tahun'];
+      const vals = [kode, nama, urutan, tahun];
+      if (cfg.parentCol) { cols.push(cfg.parentCol); vals.push(parentId); }
+      if (req.params.level === 'subkegiatan') {
+        cols.push('indikator', 'target', 'pagu', 'realisasi');
+        vals.push(b.indikator || null, b.target || null, b.pagu !== '' && b.pagu != null ? Number(b.pagu) : null, b.realisasi !== '' && b.realisasi != null ? Number(b.realisasi) : null);
+      }
+      const ph = vals.map((_, i) => `$${i + 1}`).join(', ');
+      const { rows } = await query(`INSERT INTO ${cfg.table} (${cols.join(', ')}) VALUES (${ph}) RETURNING *`, vals);
+      return res.json({ ok: true, message: `${cfg.label} berhasil ditambahkan.`, row: rows[0] });
+    } catch (err) {
+      if (err.code === '23505') return res.status(409).json({ ok: false, message: `Kode ${kode} sudah dipakai di tahun ${tahun}.` });
+      return res.status(500).json({ ok: false, message: `Gagal menambah ${cfg.label}: ${err.message}` });
+    }
+  });
+
+  router.put('/pks/:level/:id', async (req, res) => {
+    const cfg = PKS_LEVELS[req.params.level];
+    if (!cfg) return res.status(404).json({ ok: false, message: 'Level PKS tidak dikenal.' });
+    const id = parseInt(req.params.id, 10);
+    const b = req.body || {};
+    const sets = [];
+    const params = [];
+    const add = (col, val) => { params.push(val); sets.push(`${col} = $${params.length}`); };
+    if (b.kode !== undefined) {
+      if (!String(b.kode).trim()) return res.status(400).json({ ok: false, message: 'Kode wajib diisi.' });
+      add('kode', String(b.kode).trim());
+    }
+    if (b.nama !== undefined) {
+      if (!String(b.nama).trim()) return res.status(400).json({ ok: false, message: 'Nama wajib diisi.' });
+      add('nama', String(b.nama).trim());
+    }
+    if (req.params.level === 'subkegiatan') {
+      if (b.indikator !== undefined) add('indikator', b.indikator || null);
+      if (b.target !== undefined) add('target', b.target || null);
+      if (b.pagu !== undefined) add('pagu', b.pagu === '' || b.pagu === null ? null : Number(b.pagu));
+      if (b.realisasi !== undefined) add('realisasi', b.realisasi === '' || b.realisasi === null ? null : Number(b.realisasi));
+    }
+    if (!sets.length) return res.status(400).json({ ok: false, message: 'Tidak ada data yang diubah.' });
+    params.push(id);
+    try {
+      const { rows } = await query(`UPDATE ${cfg.table} SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $${params.length} RETURNING *`, params);
+      if (!rows.length) return res.status(404).json({ ok: false, message: `${cfg.label} tidak ditemukan.` });
+      return res.json({ ok: true, message: `${cfg.label} berhasil diperbarui.`, row: rows[0] });
+    } catch (err) {
+      if (err.code === '23505') return res.status(409).json({ ok: false, message: `Kode ${b.kode} sudah dipakai di tahun yang sama.` });
+      return res.status(500).json({ ok: false, message: `Gagal memperbarui ${cfg.label}: ${err.message}` });
+    }
+  });
+
+  router.delete('/pks/:level/:id', async (req, res) => {
+    const cfg = PKS_LEVELS[req.params.level];
+    if (!cfg) return res.status(404).json({ ok: false, message: 'Level PKS tidak dikenal.' });
+    try {
+      const { rows } = await query(`DELETE FROM ${cfg.table} WHERE id = $1 RETURNING id`, [parseInt(req.params.id, 10)]);
+      if (!rows.length) return res.status(404).json({ ok: false, message: `${cfg.label} tidak ditemukan.` });
+      return res.json({ ok: true, message: `${cfg.label} berhasil dihapus.` });
+    } catch (err) {
+      if (err.code === '23503') return res.status(409).json({ ok: false, message: 'Tidak bisa dihapus karena masih ada data di bawahnya. Hapus yang paling bawah lebih dulu.' });
+      return res.status(500).json({ ok: false, message: `Gagal menghapus ${cfg.label}: ${err.message}` });
+    }
+  });
+
+  router.post('/kertas-kerja', async (req, res) => {
+    const b = req.body || {};
+    const subId = parseInt(b.subkegiatan_id, 10);
+    const nama = String(b.nama || '').trim();
+    const frekuensi = String(b.frekuensi || 'Tahunan').trim();
+    const tahun = parseInt(b.tahun, 10) || new Date().getFullYear();
+    const targetPerTahun = Math.max(1, parseInt(b.target_per_tahun, 10) || (frekuensi === 'Bulanan' ? 12 : frekuensi === 'Triwulanan' ? 4 : frekuensi === 'Semesteran' ? 2 : 1));
+    if (!subId || !nama) return res.status(400).json({ ok: false, message: 'Sub kegiatan dan nama output wajib diisi.' });
+    try {
+      const { rows } = await query(`
+        INSERT INTO public.kertas_kerja (subkegiatan_id, nama, indikator, frekuensi, target_per_tahun, bulan_wajib, deadline_rule, pic_id, keterangan, is_active)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true)
+        RETURNING *
+      `, [subId, nama, b.indikator || null, frekuensi, targetPerTahun, b.bulan_wajib || '*', b.deadline_rule || 'year_end', b.pic_id || null, b.keterangan || null]);
+      const row = rows[0];
+      const plan = buildPeriodePlan(frekuensi, tahun, targetPerTahun);
+      for (const p of plan) {
+        await query(`
+          INSERT INTO public.kertas_kerja_periode (kertas_kerja_id, tahun, periode, periode_label, deadline, is_wajib)
+          VALUES ($1, $2, $3, $4, $5, true)
+          ON CONFLICT (kertas_kerja_id, tahun, periode) DO NOTHING
+        `, [row.id, tahun, p.periode, p.label, p.deadline]);
+      }
+      return res.json({ ok: true, message: `Output "${nama}" dan ${plan.length} periode berhasil ditambahkan.`, row });
+    } catch (err) {
+      if (err.code === '23505') return res.status(409).json({ ok: false, message: `Output "${nama}" sudah ada di sub kegiatan ini.` });
+      return res.status(500).json({ ok: false, message: 'Gagal menambahkan output: ' + err.message });
+    }
+  });
+
+  router.put('/kertas-kerja/:id', async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    const b = req.body || {};
+    const nama = String(b.nama || '').trim();
+    if (!nama) return res.status(400).json({ ok: false, message: 'Nama output wajib diisi.' });
+    try {
+      const { rows } = await query(`
+        UPDATE public.kertas_kerja
+        SET nama = $1, indikator = $2, frekuensi = $3, target_per_tahun = $4,
+            pic_id = $5, keterangan = $6, updated_at = NOW()
+        WHERE id = $7 RETURNING *
+      `, [nama, b.indikator || null, b.frekuensi || 'Tahunan', Math.max(1, parseInt(b.target_per_tahun, 10) || 1), b.pic_id || null, b.keterangan || null, id]);
+      if (!rows.length) return res.status(404).json({ ok: false, message: 'Output tidak ditemukan.' });
+      return res.json({ ok: true, message: 'Output berhasil diperbarui.', row: rows[0] });
+    } catch (err) {
+      if (err.code === '23505') return res.status(409).json({ ok: false, message: `Output "${nama}" sudah ada di sub kegiatan ini.` });
+      return res.status(500).json({ ok: false, message: 'Gagal memperbarui output: ' + err.message });
+    }
+  });
+
+  router.delete('/kertas-kerja/:id', async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    try {
+      await query('DELETE FROM public.kertas_kerja_periode WHERE kertas_kerja_id = $1 AND doc_id IS NULL', [id]);
+      const { rows } = await query('DELETE FROM public.kertas_kerja WHERE id = $1 RETURNING id', [id]);
+      if (!rows.length) return res.status(404).json({ ok: false, message: 'Output tidak ditemukan.' });
+      return res.json({ ok: true, message: 'Output berhasil dihapus.' });
+    } catch (err) {
+      if (err.code === '23503') return res.status(409).json({ ok: false, message: 'Tidak bisa dihapus: masih ada periode yang terhubung ke dokumen bukti dukung.' });
+      return res.status(500).json({ ok: false, message: 'Gagal menghapus output: ' + err.message });
+    }
+  });
+
+  router.post('/kertas-kerja/:id/generate', async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    const tahun = parseInt(req.body?.tahun, 10) || new Date().getFullYear();
+    try {
+      const kkRes = await query('SELECT * FROM public.kertas_kerja WHERE id = $1', [id]);
+      const kk = kkRes.rows[0];
+      if (!kk) return res.status(404).json({ ok: false, message: 'Output tidak ditemukan.' });
+      const plan = buildPeriodePlan(kk.frekuensi, tahun, kk.target_per_tahun);
+      let dibuat = 0;
+      for (const p of plan) {
+        const ins = await query(`
+          INSERT INTO public.kertas_kerja_periode (kertas_kerja_id, tahun, periode, periode_label, deadline, is_wajib)
+          VALUES ($1, $2, $3, $4, $5, true)
+          ON CONFLICT (kertas_kerja_id, tahun, periode) DO NOTHING
+          RETURNING id
+        `, [id, tahun, p.periode, p.label, p.deadline]);
+        if (ins.rows.length) dibuat++;
+      }
+      return res.json({ ok: true, message: `${dibuat} periode baru dibuat untuk tahun ${tahun}.`, dibuat });
+    } catch (err) {
+      return res.status(500).json({ ok: false, message: 'Gagal generate periode: ' + err.message });
+    }
+  });
+
+  router.patch('/kertas-kerja/periode/:id', async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    const b = req.body || {};
+    const sets = [];
+    const params = [];
+    const add = (col, val) => { params.push(val); sets.push(`${col} = $${params.length}`); };
+    if (b.deadline !== undefined) add('deadline', b.deadline || null);
+    if (b.is_wajib !== undefined) add('is_wajib', Boolean(b.is_wajib));
+    if (b.catatan !== undefined) add('catatan', b.catatan || null);
+    if (Object.prototype.hasOwnProperty.call(b, 'doc_id')) {
+      const docId = b.doc_id === null || b.doc_id === '' ? null : parseInt(b.doc_id, 10);
+      add('doc_id', docId);
+      if (docId === null) { add('uploaded_by', null); add('uploaded_at', null); }
+    }
+    if (!sets.length) return res.status(400).json({ ok: false, message: 'Tidak ada perubahan.' });
+    params.push(id);
+    try {
+      const { rows } = await query(`
+        UPDATE public.kertas_kerja_periode SET ${sets.join(', ')}
+        WHERE id = $${params.length}
+        RETURNING id, kertas_kerja_id, tahun, periode, periode_label, TO_CHAR(deadline, 'YYYY-MM-DD') AS deadline, is_wajib, doc_id, catatan
+      `, params);
+      if (!rows.length) return res.status(404).json({ ok: false, message: 'Periode tidak ditemukan.' });
+      return res.json({ ok: true, message: 'Periode berhasil diperbarui.', row: rows[0] });
+    } catch (err) {
+      return res.status(500).json({ ok: false, message: 'Gagal memperbarui periode: ' + err.message });
+    }
+  });
+
+  router.post('/kertas-kerja/periode/:id/tautan', async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    const docId = parseInt(req.body?.doc_id, 10);
+    const uploadedBy = String(req.body?.uploaded_by || '').trim() || null;
+    if (!id || !docId) return res.status(400).json({ ok: false, message: 'ID periode dan dokumen wajib valid.' });
+    try {
+      const cur = (await query('SELECT id, doc_id FROM public.kertas_kerja_periode WHERE id = $1', [id])).rows[0];
+      if (!cur) return res.status(404).json({ ok: false, message: 'Periode tidak ditemukan.' });
+      if (cur.doc_id != null && Number(cur.doc_id) !== docId) {
+        return res.status(409).json({ ok: false, message: 'Periode sudah terhubung ke dokumen lain. Lepas tautan dulu sebelum mengganti.' });
+      }
+      const used = (await query('SELECT id FROM public.kertas_kerja_periode WHERE doc_id = $1 AND id <> $2', [docId, id])).rows[0];
+      if (used) return res.status(409).json({ ok: false, message: 'Dokumen ini sudah dipakai sebagai bukti dukung periode lain.' });
+      const doc = (await query('SELECT id, judul FROM public.bapperida_dokumen WHERE id = $1', [docId])).rows[0];
+      if (!doc) return res.status(404).json({ ok: false, message: 'Dokumen tidak ditemukan di arsip.' });
+      const { rows } = await query(`
+        UPDATE public.kertas_kerja_periode
+        SET doc_id = $1, uploaded_by = $2, uploaded_at = NOW()
+        WHERE id = $3
+        RETURNING id, doc_id
+      `, [docId, uploadedBy, id]);
+      return res.json({ ok: true, message: `Dokumen "${doc.judul}" berhasil dihubungkan.`, row: rows[0], doc });
+    } catch (err) {
+      return res.status(500).json({ ok: false, message: 'Gagal menghubungkan dokumen: ' + err.message });
+    }
+  });
+
+  router.get('/kertas-kerja/dokumen-kandidat', async (req, res) => {
+    const q = String(req.query.q || '').trim();
+    try {
+      const params = [];
+      let where = `WHERE d.id NOT IN (SELECT doc_id FROM public.kertas_kerja_periode WHERE doc_id IS NOT NULL)`;
+      if (q) {
+        params.push(`%${q}%`);
+        where += ` AND (d.judul ILIKE $1 OR COALESCE(d.kategori, '') ILIKE $1 OR COALESCE(d.bidang, '') ILIKE $1)`;
+      }
+      const { rows } = await query(`
+        SELECT d.id, d.judul, d.kategori, d.bidang, d.tahun, TO_CHAR(d.tanggal, 'YYYY-MM-DD') AS tanggal, d.url
+        FROM public.bapperida_dokumen d
+        ${where}
+        ORDER BY d.id DESC
+        LIMIT 80
+      `, params);
+      return res.json({ ok: true, data: rows });
+    } catch (err) {
+      return res.status(500).json({ ok: false, message: 'Gagal mencari dokumen kandidat: ' + err.message });
+    }
+  });
 }

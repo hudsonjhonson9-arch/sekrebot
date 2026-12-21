@@ -480,6 +480,10 @@
           </div>
           <div class="flex items-center gap-2 flex-wrap">
             <select id="kkTahunSelect" onchange="window.ArsipKertasKerja?.loadTree(this.value)" class="h-9 px-3 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs font-mono font-bold text-on-surface cursor-pointer"></select>
+            <button type="button" onclick="window.ArsipKertasKerja?.openPksModal('program')" class="h-9 px-3.5 rounded-xl bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1 shadow-sm cursor-pointer">
+              <span class="material-symbols-outlined text-[16px]">add</span>
+              <span>Program</span>
+            </button>
             <button type="button" onclick="window.ArsipKertasKerja?.expandAll(true)" class="h-9 px-3 rounded-xl bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface cursor-pointer">Buka Semua</button>
             <button type="button" onclick="window.ArsipKertasKerja?.expandAll(false)" class="h-9 px-3 rounded-xl bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface cursor-pointer">Tutup Semua</button>
             <button type="button" onclick="window.ArsipKertasKerja?.init(true)" class="w-9 h-9 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface-variant flex items-center justify-center cursor-pointer" title="Segarkan">
@@ -507,6 +511,9 @@
             <div id="kkStatPersen" class="text-xl font-extrabold font-mono tabular-nums text-primary mt-0.5">0%</div>
           </div>
         </div>
+
+        <!-- Deadline Terdekat & Terlambat -->
+        <div id="kkDeadlineStrip" class="hidden pt-2 border-t border-outline-variant/20"></div>
 
         <!-- Baris Pencarian & Filter -->
         <div class="flex flex-col sm:flex-row gap-2">
@@ -1027,7 +1034,7 @@
 <script src="js/stitch-pickers.js"></script>
 <script src="js/stitch-arsip-columns.js"></script>
 <script src="js/stitch-sppd-generator.js?v=20261125"></script>
-<script src="js/stitch-arsip-kertas-kerja.js?v=20261221"></script>
+<script src="js/stitch-arsip-kertas-kerja.js?v=20261221c"></script>
 <script src="js/stitch-arsip-agenda.js?v=20261221b"></script>
 <script>
   function updateArsipClock() {
