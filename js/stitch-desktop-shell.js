@@ -12,9 +12,16 @@
   const PRIMARY_NAV = [
     { key: 'presensi', label: 'Presensi', icon: 'fingerprint', action: () => callSwitch('presensi') },
     { key: 'riwayat-full', label: 'Riwayat', icon: 'history', action: () => callSwitch('riwayat') },
-    { key: 'arsip', label: 'Arsip', icon: 'folder_shared', perms: ['arsip.view', 'arsip.upload'], mobileTabId: 'mTab-arsip', action: () => callSwitch('arsip') },
+    { key: 'arsip', label: 'Arsip', icon: 'folder_shared', perms: ['arsip.view', 'arsip.upload', 'arsip.agenda_surat'], mobileTabId: 'mTab-arsip', action: () => callSwitch('arsip') },
     { key: 'aset', label: 'Aset', icon: 'inventory_2', perms: ['aset.view', 'aset.pinjam', 'aset.laporan', 'aset.tiket', 'aset.pemeliharaan', 'aset.pengaturan', 'aset.manage', 'aset.approve'], mobileTabId: 'mTab-aset', action: () => callSwitch('aset') },
     { key: 'profil', label: 'Profil', icon: 'person', action: () => callSwitch('profil') }
+  ];
+
+  const ARSIP_SUB_ITEMS = [
+    { key: 'dokumen', label: 'Dokumen', icon: 'description', perms: ['arsip.view', 'arsip.upload', 'arsip.agenda_surat'] },
+    { key: 'agenda-surat', label: 'Agenda Surat', icon: 'mail', perms: ['arsip.agenda_surat', 'arsip.upload'] },
+    { key: 'agenda-sppd', label: 'Agenda SPPD', icon: 'flight_takeoff', perms: ['perjadin.view', 'perjadin.create', 'perjadin.approve'] },
+    { key: 'kertas-kerja', label: 'Kertas Kerja', icon: 'fact_check', perms: ['arsip.view', 'arsip.upload', 'arsip.agenda_surat'] }
   ];
 
   const ADMIN_GROUPS = [
@@ -122,6 +129,18 @@
           action: () => callSwitch('admin', true, 'adminSectionRekap')
         },
         {
+          key: 'arsip:kertas-kerja',
+          perms: ['arsip.view', 'arsip.upload', 'arsip.agenda_surat'],
+          label: 'Kertas Kerja PKS',
+          hint: 'Pohon PKS, output, jadwal & bukti dukung',
+          icon: 'fact_check',
+          tone: 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60',
+          action: () => {
+            callSwitch('arsip');
+            setTimeout(() => { w.ArsipAgenda?.switchMobileTab?.('kertas-kerja'); }, 60);
+          }
+        },
+        {
           key: 'aset:laporan-permen47',
           perms: ['aset.laporan'],
           label: 'Laporan Aset Permen 47',
@@ -186,6 +205,9 @@
   let _pinned = readStoredPinned();
   let _adminOpen = false;
   let _adminPinnedOpen = false;
+  let _arsipOpen = false;
+  let _arsipPinnedOpen = false;
+  let _activeArsipSub = 'dokumen';
   let _activeView = 'presensi';
   let _activeSection = null;
   let _drawerTimer = null;
@@ -401,14 +423,71 @@
     if (toggle) toggle.setAttribute('aria-expanded', _adminOpen ? 'true' : 'false');
   }
 
+  function setArsipSubmenuOpen(open, sticky = false) {
+    _arsipOpen = Boolean(open);
+    if (sticky) _arsipPinnedOpen = _arsipOpen;
+    const sub = d.getElementById('stitchSidebarArsipSubmenu');
+    const chev = d.getElementById('stitchSidebarArsipChevron');
+    const toggle = d.getElementById('stitchSidebarArsipToggle');
+    if (sub) sub.classList.toggle('is-open', _arsipOpen);
+    if (chev) chev.style.transform = _arsipOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+    if (toggle) toggle.setAttribute('aria-expanded', _arsipOpen ? 'true' : 'false');
+  }
+
+  function syncArsipSubActive(subKey) {
+    if (subKey) _activeArsipSub = subKey;
+    const aside = d.getElementById('stitchDesktopSidebar');
+    if (!aside) return;
+    aside.querySelectorAll('[data-stitch-arsip-sub]').forEach((btn) => {
+      const active = _activeView === 'arsip' && btn.dataset.stitchArsipSub === _activeArsipSub;
+      btn.classList.toggle('bg-blue-50', active);
+      btn.classList.toggle('dark:bg-blue-950/60', active);
+      btn.classList.toggle('text-blue-600', active);
+      btn.classList.toggle('dark:text-blue-400', active);
+      btn.classList.toggle('font-bold', active);
+      btn.classList.toggle('text-slate-600', !active);
+      btn.classList.toggle('dark:text-slate-300', !active);
+    });
+  }
+
   function buildSidebarMarkup() {
-    const primaryHtml = PRIMARY_NAV.map((item) => `
-      <button type="button" data-stitch-nav="${item.key}" title="${item.label}"
-        class="stitch-sb-nav-item w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-colors font-semibold text-[13px] cursor-pointer text-left">
-        <span class="material-symbols-outlined text-[20px] shrink-0">${item.icon}</span>
-        <span class="stitch-sb-label truncate">${item.label}</span>
+    const arsipSubHtml = ARSIP_SUB_ITEMS.map((sub) => `
+      <button type="button" data-stitch-arsip-sub="${sub.key}" title="${sub.label}"
+        class="w-full min-h-[38px] flex items-center gap-2.5 pl-3 pr-2.5 py-1.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-blue-50/80 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-400 transition-colors font-medium text-xs cursor-pointer text-left">
+        <span class="material-symbols-outlined text-[17px] shrink-0">${sub.icon}</span>
+        <span class="stitch-sb-label truncate">${sub.label}</span>
       </button>
     `).join('');
+
+    const primaryHtml = PRIMARY_NAV.map((item) => {
+      if (item.key === 'arsip') {
+        return `
+          <div id="stitchSidebarArsipGroup" class="space-y-1">
+            <div class="flex items-center gap-1">
+              <button type="button" data-stitch-nav="${item.key}" title="${item.label}"
+                class="stitch-sb-nav-item flex-1 min-w-0 min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-colors font-semibold text-[13px] cursor-pointer text-left">
+                <span class="material-symbols-outlined text-[20px] shrink-0">${item.icon}</span>
+                <span class="stitch-sb-label truncate">${item.label}</span>
+              </button>
+              <button type="button" id="stitchSidebarArsipToggle" aria-expanded="false" aria-label="Tampilkan submenu arsip" title="Submenu Arsip Digital"
+                class="stitch-sb-expanded-only w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0">
+                <span id="stitchSidebarArsipChevron" class="material-symbols-outlined text-[18px] transition-transform duration-200">expand_more</span>
+              </button>
+            </div>
+            <div id="stitchSidebarArsipSubmenu" class="stitch-sb-submenu flex-col gap-0.5 pl-3 ml-3 border-l border-slate-200 dark:border-slate-800 shrink-0">
+              ${arsipSubHtml}
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <button type="button" data-stitch-nav="${item.key}" title="${item.label}"
+          class="stitch-sb-nav-item w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white transition-colors font-semibold text-[13px] cursor-pointer text-left">
+          <span class="material-symbols-outlined text-[20px] shrink-0">${item.icon}</span>
+          <span class="stitch-sb-label truncate">${item.label}</span>
+        </button>
+      `;
+    }).join('');
 
     const adminSubHtml = ADMIN_ITEMS.map((item) => `
       <button type="button" data-stitch-admin="${item.key}" title="${item.label}"
@@ -514,6 +593,35 @@
       });
     }
 
+    aside.querySelectorAll('[data-stitch-arsip-sub]').forEach((btn) => {
+      const subKey = btn.dataset.stitchArsipSub;
+      btn.addEventListener('click', () => {
+        btn.blur();
+        _activeArsipSub = subKey;
+        callSwitch('arsip');
+        setTimeout(() => { w.ArsipAgenda?.switchMobileTab?.(subKey); }, 30);
+        syncArsipSubActive(subKey);
+      });
+    });
+
+    const arsipGroup = aside.querySelector('#stitchSidebarArsipGroup');
+    const arsipToggle = aside.querySelector('#stitchSidebarArsipToggle');
+    if (arsipGroup && arsipToggle) {
+      arsipGroup.addEventListener('mouseenter', () => {
+        if (!_arsipOpen) setArsipSubmenuOpen(true, false);
+      });
+      arsipGroup.addEventListener('mouseleave', () => {
+        if (!_arsipPinnedOpen && _activeView !== 'arsip') {
+          setArsipSubmenuOpen(false, false);
+        }
+      });
+      arsipToggle.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        setArsipSubmenuOpen(!_arsipOpen, true);
+      });
+    }
+
     const adminGroup = aside.querySelector('#stitchSidebarAdminGroup');
     const adminToggle = aside.querySelector('#stitchSidebarAdminToggle');
     if (adminGroup && adminToggle) {
@@ -536,6 +644,9 @@
       const isInAdmin = _activeView === 'admin' || _activeView === 'kiosk' || _activeView === 'tpp';
       if (!_adminPinnedOpen && !isInAdmin) {
         setAdminSubmenuOpen(false, false);
+      }
+      if (!_arsipPinnedOpen && _activeView !== 'arsip') {
+        setArsipSubmenuOpen(false, false);
       }
     });
 
@@ -741,14 +852,25 @@
     PRIMARY_NAV.forEach((item) => {
       const allowed = canAccessPrimaryItem(item);
       if (aside) {
-        const btn = aside.querySelector(`[data-stitch-nav="${item.key}"]`);
-        if (btn) btn.classList.toggle('hidden', !allowed);
+        if (item.key === 'arsip') {
+          const arsipGrp = aside.querySelector('#stitchSidebarArsipGroup');
+          if (arsipGrp) arsipGrp.classList.toggle('hidden', !allowed);
+        } else {
+          const btn = aside.querySelector(`[data-stitch-nav="${item.key}"]`);
+          if (btn) btn.classList.toggle('hidden', !allowed);
+        }
       }
       if (item.mobileTabId) {
         const mBtn = d.getElementById(item.mobileTabId);
         if (mBtn) mBtn.classList.toggle('hidden', !allowed);
       }
     });
+    if (aside) {
+      ARSIP_SUB_ITEMS.forEach((sub) => {
+        const btn = aside.querySelector(`[data-stitch-arsip-sub="${sub.key}"]`);
+        if (btn) btn.classList.toggle('hidden', !canAccessPrimaryItem(sub));
+      });
+    }
 
     const admin = isAdmin();
     const profilAdminSec = d.getElementById('profilAdminSection');
@@ -833,6 +955,10 @@
       if (isInAdmin) {
         setAdminSubmenuOpen(true, false);
       }
+      if (normalized === 'arsip') {
+        setArsipSubmenuOpen(true, false);
+      }
+      syncArsipSubActive();
 
       aside.querySelectorAll('[data-stitch-admin]').forEach((btn) => {
         const active = Boolean(adminKey) && btn.dataset.stitchAdmin === adminKey;
@@ -873,6 +999,7 @@
 
   w.StitchShell = {
     syncActive,
+    syncArsipSub: syncArsipSubActive,
     syncRole,
     syncTheme,
     openMobileAdminDrawer,

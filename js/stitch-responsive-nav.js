@@ -195,6 +195,14 @@
       const style = document.createElement('style');
       style.id = 'stitch-responsive-nav-style';
       style.textContent = `
+        aside.w-72 nav {
+          overflow-y: auto;
+          max-height: calc(100vh - 188px);
+          padding-bottom: 12px;
+        }
+        aside.w-72 nav > * {
+          flex-shrink: 0;
+        }
         @media (max-width: 1023px) {
           aside.w-72 { transform: translateX(-100%); transition: transform .25s cubic-bezier(.22,1,.36,1); }
           aside.w-72.stitch-drawer-open { transform: translateX(0); }
@@ -384,7 +392,11 @@
           }
           body.stitch-standalone-shell aside.w-72 nav {
             overflow-y: auto;
-            max-height: calc(100vh - 180px);
+            max-height: calc(100vh - 188px);
+            padding-bottom: 12px;
+          }
+          body.stitch-standalone-shell aside.w-72 nav > * {
+            flex-shrink: 0;
           }
         }
         /* Dark Mode Surface & Text Bridge untuk seluruh halaman Portal Desktop */
@@ -671,7 +683,7 @@
 
         const asetSubWrap = document.createElement('div');
         asetSubWrap.id = 'stitchStandaloneAsetSubmenu';
-        asetSubWrap.className = 'mt-0.5 ml-3 pl-3 border-l border-slate-700/80 flex flex-col gap-0.5 overflow-hidden transition-all';
+        asetSubWrap.className = 'mt-0.5 ml-3 pl-3 border-l border-slate-700/80 flex flex-col gap-0.5 shrink-0 overflow-hidden transition-all';
         const asetSubs = [
           { hash: '#inventaris', href: 'aset-kir.html#inventaris', icon: 'inventory_2', label: 'Inventaris & KIR', perms: ['aset.view', 'aset.manage'] },
           { hash: '#bast-kir', href: 'aset-kir.html#bast-kir', icon: 'contract_edit', label: 'BAST & KIR Ruangan', perms: ['aset.manage', 'aset.pengaturan', 'aset.laporan'] },
@@ -718,7 +730,7 @@
       }
     }
 
-    // 1a. Submenu Arsip Digital di Sidebar Desktop (Dokumen, Agenda Surat, Agenda SPPD)
+    // 1a. Submenu Arsip Digital di Sidebar Desktop (Dokumen, Agenda Surat, Agenda SPPD, Kertas Kerja)
     if (sidebarNav && !document.getElementById('stitchStandaloneArsipSubmenu')) {
       const arsipLink = sidebarNav.querySelector('a[href="arsip.html"]');
       if (arsipLink) {
@@ -735,7 +747,7 @@
 
         const arsipSubWrap = document.createElement('div');
         arsipSubWrap.id = 'stitchStandaloneArsipSubmenu';
-        arsipSubWrap.className = 'mt-0.5 ml-3 pl-3 border-l border-slate-700/80 flex flex-col gap-0.5 overflow-hidden transition-all';
+        arsipSubWrap.className = 'mt-0.5 ml-3 pl-3 border-l border-slate-700/80 flex flex-col gap-0.5 shrink-0 overflow-hidden transition-all';
         const arsipSubs = [
           { hash: '#dokumen', href: 'arsip.html#dokumen', icon: 'description', label: 'Dokumen' },
           { hash: '#agenda-surat', href: 'arsip.html#agenda-surat', icon: 'mail', label: 'Agenda Surat' },
@@ -800,7 +812,7 @@
 
           const subWrap = document.createElement('div');
           subWrap.id = 'stitchStandaloneAdminSubmenu';
-          subWrap.className = 'mt-0.5 ml-3 pl-3 border-l border-slate-700/80 flex flex-col gap-0.5 overflow-hidden transition-all';
+          subWrap.className = 'mt-0.5 ml-3 pl-3 border-l border-slate-700/80 flex flex-col gap-0.5 shrink-0 overflow-hidden transition-all';
           const adminSubs = [
             { hash: '#tab-ops', href: 'admin.html#tab-ops', icon: 'how_to_reg', label: 'Operasional & Izin', perms: ['admin.monitoring', 'admin.izin', 'keterangan.approve'] },
             { hash: '#tab-pepegawaian', href: 'admin.html#tab-pepegawaian', icon: 'domain', label: 'OPD, Bidang & Perangkat', perms: ['admin.instansi', 'admin.devices'] },
@@ -916,6 +928,10 @@
         const sppdSub = sidebarNav.querySelector('a[href="arsip.html#agenda-sppd"]');
         if (sppdSub) {
           sppdSub.style.display = hasAny(['perjadin.view', 'perjadin.create', 'perjadin.approve']) ? '' : 'none';
+        }
+        const kertasKerjaSub = sidebarNav.querySelector('a[href="arsip.html#kertas-kerja"]');
+        if (kertasKerjaSub) {
+          kertasKerjaSub.style.display = hasAny(['arsip.view', 'arsip.upload', 'arsip.agenda_surat']) ? '' : 'none';
         }
       };
       try {

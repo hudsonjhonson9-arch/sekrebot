@@ -2706,19 +2706,22 @@
     return new Date().toISOString().slice(0, 10);
   }
 
-  /* ── MOBILE #view-arsip SUB-MENU (Dokumen | Agenda Surat | Agenda SPPD) ── */
+  /* ── MOBILE #view-arsip SUB-MENU (Dokumen | Agenda Surat | Agenda SPPD | Kertas Kerja) ── */
   function switchMobileTab(tab) {
-    _mTab = (tab === 'agenda-surat' || tab === 'agenda-sppd') ? tab : 'dokumen';
+    _mTab = (tab === 'agenda-surat' || tab === 'agenda-sppd' || tab === 'kertas-kerja') ? tab : 'dokumen';
     togglePanel(d.getElementById('mobileArsipTabDokumen'), _mTab === 'dokumen');
     togglePanel(d.getElementById('mobileArsipTabAgendaSurat'), _mTab === 'agenda-surat');
     togglePanel(d.getElementById('mobileArsipTabAgendaSppd'), _mTab === 'agenda-sppd');
+    togglePanel(d.getElementById('mobileArsipTabKertasKerja'), _mTab === 'kertas-kerja');
 
     d.querySelectorAll('[data-m-arsip-tab]').forEach((btn) => {
       const act = btn.dataset.mArsipTab === _mTab;
       btn.className = act
-        ? 'flex-1 py-2 px-2 rounded-xl bg-[#2563eb] text-white text-[11px] font-bold shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1'
-        : 'flex-1 py-2 px-2 rounded-xl text-slate-600 dark:text-slate-300 text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-center gap-1';
+        ? 'min-h-[40px] py-2 px-2 rounded-xl bg-[#2563eb] text-white text-[11px] font-bold shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1'
+        : 'min-h-[40px] py-2 px-2 rounded-xl text-slate-600 dark:text-slate-300 text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-center gap-1';
     });
+
+    w.StitchShell?.syncArsipSub?.(_mTab);
 
     if (_mTab === 'agenda-surat') {
       refreshPickersIn(d.getElementById('mobileArsipTabAgendaSurat'));
@@ -2727,6 +2730,10 @@
     if (_mTab === 'agenda-sppd') {
       refreshPickersIn(d.getElementById('mobileArsipTabAgendaSppd'));
       loadMobileAgendaSppd();
+    }
+    if (_mTab === 'kertas-kerja') {
+      refreshPickersIn(d.getElementById('mobileArsipTabKertasKerja'));
+      w.ArsipKertasKerja?.init();
     }
   }
 

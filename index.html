@@ -14,7 +14,7 @@
 
   <!-- Libraries -->
   <script src="js/lib/telegram-web-app.js"></script>
-  <script src="js/stitch-auth.js?v=20261203"></script>
+  <script src="js/stitch-auth.js?v=20261222"></script>
   <script defer src="js/lib/qrcode.min.js"></script>
   <script defer src="js/lib/jspdf.umd.min.js"></script>
   <script defer src="js/lib/jspdf.plugin.autotable.min.js"></script>
@@ -440,19 +440,23 @@
 
         <div class="p-5 flex flex-col gap-4 overflow-y-auto">
           
-          <!-- Sub-Menu Arsip Digital Mobile: Dokumen | Agenda Surat | Agenda SPPD -->
-          <div class="p-1 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex items-center gap-1">
-            <button type="button" data-m-arsip-tab="dokumen" onclick="window.ArsipAgenda?.switchMobileTab('dokumen')" class="flex-1 py-2 px-2 rounded-xl bg-[#2563eb] text-white text-[11px] font-bold shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1">
+          <!-- Sub-Menu Arsip Digital Mobile: Dokumen | Agenda Surat | Agenda SPPD | Kertas Kerja -->
+          <div class="p-1 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs grid grid-cols-2 gap-1">
+            <button type="button" data-m-arsip-tab="dokumen" onclick="window.ArsipAgenda?.switchMobileTab('dokumen')" class="min-h-[40px] py-2 px-2 rounded-xl bg-[#2563eb] text-white text-[11px] font-bold shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1">
               <span class="material-symbols-outlined text-[15px]">description</span>
               <span>Dokumen</span>
             </button>
-            <button type="button" data-m-arsip-tab="agenda-surat" data-req-perms="arsip.agenda_surat,arsip.upload" onclick="window.ArsipAgenda?.switchMobileTab('agenda-surat')" class="flex-1 py-2 px-2 rounded-xl text-slate-600 dark:text-slate-300 text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-center gap-1">
+            <button type="button" data-m-arsip-tab="agenda-surat" data-req-perms="arsip.agenda_surat,arsip.upload" onclick="window.ArsipAgenda?.switchMobileTab('agenda-surat')" class="min-h-[40px] py-2 px-2 rounded-xl text-slate-600 dark:text-slate-300 text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-center gap-1">
               <span class="material-symbols-outlined text-[15px]">mail</span>
               <span>Agenda Surat</span>
             </button>
-            <button type="button" data-m-arsip-tab="agenda-sppd" data-req-perms="perjadin.view,perjadin.create,perjadin.approve" onclick="window.ArsipAgenda?.switchMobileTab('agenda-sppd')" class="flex-1 py-2 px-2 rounded-xl text-slate-600 dark:text-slate-300 text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-center gap-1">
+            <button type="button" data-m-arsip-tab="agenda-sppd" data-req-perms="perjadin.view,perjadin.create,perjadin.approve" onclick="window.ArsipAgenda?.switchMobileTab('agenda-sppd')" class="min-h-[40px] py-2 px-2 rounded-xl text-slate-600 dark:text-slate-300 text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-center gap-1">
               <span class="material-symbols-outlined text-[15px]">flight_takeoff</span>
               <span>Agenda SPPD</span>
+            </button>
+            <button type="button" data-m-arsip-tab="kertas-kerja" data-req-perms="arsip.view,arsip.upload,arsip.agenda_surat" onclick="window.ArsipAgenda?.switchMobileTab('kertas-kerja')" class="min-h-[40px] py-2 px-2 rounded-xl text-slate-600 dark:text-slate-300 text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-center gap-1">
+              <span class="material-symbols-outlined text-[15px]">fact_check</span>
+              <span>Kertas Kerja</span>
             </button>
           </div>
 
@@ -655,6 +659,76 @@
             </div>
 
             <div id="mobileAgendaSppdList" class="flex flex-col gap-2.5"></div>
+          </div>
+
+          <!-- TAB 4 MOBILE: KERTAS KERJA PKS -->
+          <div id="mobileArsipTabKertasKerja" class="hidden flex-col gap-3.5">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="w-8 h-8 rounded-xl bg-blue-50 dark:bg-slate-800 flex items-center justify-center text-blue-600 shrink-0">
+                    <span class="material-symbols-outlined text-[19px]">fact_check</span>
+                  </div>
+                  <div class="min-w-0">
+                    <h3 class="text-xs font-bold text-slate-900 dark:text-white truncate">Kertas Kerja &amp; Bukti Dukung PKS</h3>
+                    <p class="text-[10px] text-slate-400">Pohon PKS, output, jadwal &amp; tautan dokumen</p>
+                  </div>
+                </div>
+                <button type="button" onclick="window.ArsipKertasKerja?.openPksModal('program')" class="px-3 py-1.5 rounded-xl bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm shrink-0 cursor-pointer">
+                  <span class="material-symbols-outlined text-[16px]">add</span>
+                  <span>Program</span>
+                </button>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 text-center">
+                <div class="bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl">
+                  <span id="kkStatOutput" class="font-bold text-slate-900 dark:text-white text-base block font-mono tabular-nums">0</span>
+                  <span class="text-[10px] text-slate-400">Total Output</span>
+                </div>
+                <div class="bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl">
+                  <span id="kkStatTerpenuhi" class="font-bold text-emerald-600 dark:text-emerald-400 text-base block font-mono tabular-nums">0 / 0</span>
+                  <span class="text-[10px] text-slate-400">Terpenuhi</span>
+                </div>
+                <div class="bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl">
+                  <span id="kkStatTerlambat" class="font-bold text-rose-600 dark:text-rose-400 text-base block font-mono tabular-nums">0</span>
+                  <span class="text-[10px] text-slate-400">Terlambat</span>
+                </div>
+                <div class="bg-slate-50 dark:bg-slate-800/60 p-2 rounded-xl">
+                  <span id="kkStatPersen" class="font-bold text-blue-600 dark:text-blue-400 text-base block font-mono tabular-nums">0%</span>
+                  <span class="text-[10px] text-slate-400">Kelengkapan</span>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <div class="w-28 shrink-0">
+                  <select id="kkTahunSelect" onchange="window.ArsipKertasKerja?.loadTree(this.value)" aria-label="Tahun Kertas Kerja" class="w-full h-9 px-2.5 text-xs font-mono font-bold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 cursor-pointer"></select>
+                </div>
+                <button type="button" onclick="window.ArsipKertasKerja?.expandAll(true)" class="h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer">Buka</button>
+                <button type="button" onclick="window.ArsipKertasKerja?.expandAll(false)" class="h-9 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer">Tutup</button>
+                <button type="button" onclick="window.ArsipKertasKerja?.init(true)" aria-label="Segarkan Kertas Kerja" class="w-9 h-9 ml-auto rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0 cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]">refresh</span>
+                </button>
+              </div>
+
+              <div id="kkDeadlineStrip" class="hidden pt-2 border-t border-slate-100 dark:border-slate-800"></div>
+            </div>
+
+            <div class="flex flex-col gap-2">
+              <div class="relative">
+                <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px] pointer-events-none">search</span>
+                <input id="kkSearchInput" oninput="window.ArsipKertasKerja?.render()" type="text" placeholder="Cari program, kegiatan, output, PIC..." class="w-full h-10 pl-9 pr-3 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 outline-none focus:border-blue-500">
+              </div>
+              <select id="kkStatusFilter" onchange="window.ArsipKertasKerja?.render()" aria-label="Filter Status Kertas Kerja" class="w-full h-10 px-3 text-xs font-semibold rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 cursor-pointer">
+                <option value="">Semua Status</option>
+                <option value="terlambat">Ada Terlambat</option>
+                <option value="belum">Belum Lengkap</option>
+                <option value="lengkap">Sudah Lengkap</option>
+              </select>
+            </div>
+
+            <div id="kkTreeContainer" class="flex flex-col gap-2.5">
+              <div class="py-8 text-center text-xs text-slate-400">Pilih tab Kertas Kerja untuk memuat data PKS...</div>
+            </div>
           </div>
 
           <!-- Mobile Bottom Drawer: Catat Agenda Surat (peta-ekonomi parity) -->
@@ -4365,7 +4439,7 @@
 
   <!-- Modular Stitch Controllers -->
   <script src="js/stitch-pickers.js?v=20261201"></script>
-  <script src="js/stitch-desktop-shell.js?v=20261123c"></script>
+  <script src="js/stitch-desktop-shell.js?v=20261222"></script>
   <script src="js/stitch-app.js?v=20261203"></script>
   <script src="js/stitch-presensi.js?v=20261129"></script>
   <script src="js/stitch-rekap.js?v=20261124"></script>
@@ -4374,7 +4448,8 @@
   <script src="js/stitch-aset-settings.js?v=20261123"></script>
   <script src="js/stitch-arsip-columns.js?v=20261123"></script>
   <script src="js/stitch-sppd-generator.js?v=20261125"></script>
-  <script src="js/stitch-arsip-agenda.js?v=20261201"></script>
+  <script src="js/stitch-arsip-kertas-kerja.js?v=20261222"></script>
+  <script src="js/stitch-arsip-agenda.js?v=20261222"></script>
   <script src="js/stitch-admin-mobile.js?v=20261124"></script>
   <script src="js/rekap-pdf.js"></script>
   <script src="js/stitch-admin-rekap.js?v=20261201c"></script>

@@ -174,3 +174,15 @@
     @media (min-width: 1024px) {
       #globalMobileBottomNav { display: none !important; }
     }
+
+    /* Dark-mode surface bridge untuk panel Kertas Kerja PKS di mobile */
+    .dark #mobileArsipTabKertasKerja .bg-surface-container-lowest { background-color: #0f172a; }
+    .dark #mobileArsipTabKertasKerja .bg-surface-container-low,
+    .dark #mobileArsipTabKertasKerja .bg-surface-container-low\/60,
+    .dark #mobileArsipTabKertasKerja .bg-surface-container-low\/40 { background-color: #1e293b; }
+    .dark #mobileArsipTabKertasKerja .bg-surface-container { background-color: #334155; }
+    .dark #mobileArsipTabKertasKerja .text-on-surface { color: #f1f5f9; }
+    .dark #mobileArsipTabKertasKerja .text-on-surface-variant { color: #94a3b8; }
+    .dark #mobileArsipTabKertasKerja .border-outline-variant\/30,
+    .dark #mobileArsipTabKertasKerja .border-outline-variant\/25,
+    .dark #mobileArsipTabKertasKerja .border-outline-variant\/20 { border-color: rgba(51, 65, 85, 0.75); }
