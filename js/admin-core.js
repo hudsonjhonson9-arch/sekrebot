@@ -184,6 +184,7 @@
 
   /* ── data & aksi ──────────────────────────────────────────────────── */
   const cache = { ket: null, mon: null };
+  const ketState = { page: 1, pageSize: 15, sortKey: '', sortDir: 'asc', status: '', q: '' };
 
   function syncTableHead(tbody, isWide) {
     const table = tbody && tbody.closest && tbody.closest('table');
@@ -191,19 +192,117 @@
     if (thead) thead.style.display = isWide ? '' : 'none';
   }
 
+  function getFilteredSortedKet() {
+    const raw = cache.ket || [];
+    const q = (ketState.q || '').toLowerCase().trim();
+    const st = (ketState.status || '').toUpperCase().trim();
+    let list = raw.filter((k) => {
+      if (st && k.status !== st) return false;
+      if (q) {
+        const hay = [k.nama, k.nip, k.jenis, k.tgl_mulai, k.tgl_selesai, k.tanggal, k.keterangan, k.status]
+          .filter(Boolean).join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    if (ketState.sortKey) {
+      const mul = ketState.sortDir === 'asc' ? 1 : -1;
+      const getters = {
+        nama: (k) => String(k.nama || ''),
+        jenis: (k) => String(k.jenis || ''),
+        tanggal: (k) => String(k.tgl_mulai || k.tanggal || ''),
+        keterangan: (k) => String(k.keterangan || ''),
+        status: (k) => String(k.status || ''),
+      };
+      const fn = getters[ketState.sortKey];
+      if (fn) {
+        list = list.slice().sort((a, b) => fn(a).localeCompare(fn(b), 'id', { numeric: true, sensitivity: 'base' }) * mul);
+      }
+    }
+    return list;
+  }
+
+  function syncKetSortIndicators() {
+    document.querySelectorAll('[data-ket-sort]').forEach((sp) => {
+      const k = sp.getAttribute('data-ket-sort');
+      const active = k === ketState.sortKey;
+      sp.textContent = active ? (ketState.sortDir === 'asc' ? '▲' : '▼') : '⇅';
+      sp.className = active ? 'font-mono text-[10px] text-primary opacity-100 ml-1' : 'font-mono text-[10px] opacity-40 ml-1';
+    });
+  }
+
+  function renderKetPagination(total, totalPages, startIdx, endIdx) {
+    const info = el('adminKetPageInfo');
+    const ctrl = el('adminKetPageControls');
+    if (info) {
+      info.innerHTML = total === 0
+        ? 'Menampilkan <span class="font-mono font-bold text-on-surface">0</span> data'
+        : `Menampilkan <span class="font-mono tabular-nums font-bold text-on-surface">${startIdx + 1} - ${endIdx}</span> dari <span class="font-mono tabular-nums font-bold text-on-surface">${total}</span> data`;
+    }
+    if (!ctrl) return;
+    if (total === 0) { ctrl.innerHTML = ''; return; }
+    let html = `<button type="button" onclick="AdminCore.goKetPage(${ketState.page - 1})" ${ketState.page <= 1 ? 'disabled' : ''} class="w-8 h-8 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant flex items-center justify-center disabled:opacity-40 cursor-pointer"><span class="material-symbols-outlined text-[16px]">chevron_left</span></button>`;
+    for (let p = 1; p <= totalPages; p++) {
+      if (totalPages > 6 && p > 2 && p < totalPages - 1 && Math.abs(p - ketState.page) > 1) {
+        if (p === 3 || p === totalPages - 2) html += '<span class="px-1 text-xs text-slate-400 font-mono">...</span>';
+        continue;
+      }
+      const cls = p === ketState.page
+        ? 'w-8 h-8 rounded-lg bg-primary text-on-primary font-mono text-xs font-bold cursor-pointer'
+        : 'w-8 h-8 rounded-lg hover:bg-surface-container text-on-surface font-mono text-xs font-medium cursor-pointer';
+      html += `<button type="button" onclick="AdminCore.goKetPage(${p})" class="${cls}">${p}</button>`;
+    }
+    html += `<button type="button" onclick="AdminCore.goKetPage(${ketState.page + 1})" ${ketState.page >= totalPages ? 'disabled' : ''} class="w-8 h-8 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center disabled:opacity-40 cursor-pointer"><span class="material-symbols-outlined text-[16px]">chevron_right</span></button>`;
+    ctrl.innerHTML = html;
+  }
+
   function renderKeterangan() {
     const tbody = el('adminKeteranganTableBody');
     if (!tbody || !cache.ket) return;
     const isWide = wide();
     syncTableHead(tbody, isWide);
-    const items = cache.ket;
+    syncKetSortIndicators();
+    const allItems = cache.ket;
     const pill = el('adminPendingCount');
-    if (pill) pill.textContent = `Semua (${items.length}) • Pending (${items.filter((k) => k.status === STATUS.PENDING).length})`;
-    if (!items.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-400">Tidak ada pengajuan keterangan.</td></tr>';
+    if (pill) pill.textContent = `Semua (${allItems.length}) • Pending (${allItems.filter((k) => k.status === STATUS.PENDING).length})`;
+    const items = getFilteredSortedKet();
+    const total = items.length;
+    const totalPages = Math.max(1, Math.ceil(total / ketState.pageSize));
+    if (ketState.page > totalPages) ketState.page = totalPages;
+    if (ketState.page < 1) ketState.page = 1;
+    const startIdx = (ketState.page - 1) * ketState.pageSize;
+    const pageItems = items.slice(startIdx, startIdx + ketState.pageSize);
+    renderKetPagination(total, totalPages, startIdx, Math.min(total, startIdx + ketState.pageSize));
+    if (!pageItems.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-400">Tidak ada pengajuan keterangan yang sesuai.</td></tr>';
       return;
     }
-    tbody.innerHTML = items.slice(0, 50).map((k) => ketRow(k, isWide)).join('');
+    tbody.innerHTML = pageItems.map((k) => ketRow(k, isWide)).join('');
+  }
+
+  function sortKeterangan(key) {
+    if (ketState.sortKey === key) ketState.sortDir = ketState.sortDir === 'asc' ? 'desc' : 'asc';
+    else { ketState.sortKey = key; ketState.sortDir = key === 'tanggal' ? 'desc' : 'asc'; }
+    ketState.page = 1;
+    renderKeterangan();
+  }
+
+  function goKetPage(p) {
+    ketState.page = Math.max(1, Number(p) || 1);
+    renderKeterangan();
+  }
+
+  function setKetPageSize(size) {
+    ketState.pageSize = Math.max(5, Number(size) || 15);
+    ketState.page = 1;
+    renderKeterangan();
+  }
+
+  function setKetFilter(status, q) {
+    if (status !== undefined) ketState.status = String(status || '');
+    if (q !== undefined) ketState.q = String(q || '');
+    ketState.page = 1;
+    renderKeterangan();
   }
 
   function renderMonitoring() {
@@ -366,6 +465,7 @@
   w.AdminCore = {
     loadKeterangan, loadMonitoring, approve, loadLokasi, saveLokasi,
     saveJamAbsen, addLibur, deleteLibur,
+    sortKeterangan, goKetPage, setKetPageSize, setKetFilter,
     getMode, setMode, autoRoute, normStatus,
     refresh() { return Promise.all([loadMonitoring(), loadKeterangan()]); },
   };
