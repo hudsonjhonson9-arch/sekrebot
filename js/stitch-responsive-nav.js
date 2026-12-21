@@ -739,7 +739,8 @@
         const arsipSubs = [
           { hash: '#dokumen', href: 'arsip.html#dokumen', icon: 'description', label: 'Dokumen' },
           { hash: '#agenda-surat', href: 'arsip.html#agenda-surat', icon: 'mail', label: 'Agenda Surat' },
-          { hash: '#agenda-sppd', href: 'arsip.html#agenda-sppd', icon: 'flight_takeoff', label: 'Agenda SPPD' }
+          { hash: '#agenda-sppd', href: 'arsip.html#agenda-sppd', icon: 'flight_takeoff', label: 'Agenda SPPD' },
+          { hash: '#kertas-kerja', href: 'arsip.html#kertas-kerja', icon: 'fact_check', label: 'Kertas Kerja' }
         ];
         arsipSubWrap.innerHTML = arsipSubs.map((s) => `
           <a href="${s.href}" data-arsip-sub="${s.hash}" title="${s.label}" class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-slate-400 hover:bg-slate-800/80 hover:text-white transition-colors font-medium">

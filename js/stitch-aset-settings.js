@@ -22,7 +22,12 @@
 
   function resolveTab() {
     const h = String(w.location.hash || '').replace(/^#/, '').toLowerCase();
-    return TABS.includes(h) ? h : 'inventaris';
+    if (TABS.includes(h)) return h;
+    try {
+      const saved = String(localStorage.getItem('stitch_aset_last_tab') || '').toLowerCase();
+      if (TABS.includes(saved)) return saved;
+    } catch (_) {}
+    return 'inventaris';
   }
 
   function togglePanel(id, show) {
@@ -44,6 +49,7 @@
   function switchTab(tab, updateHash = true) {
     const next = TABS.includes(tab) ? tab : 'inventaris';
     _activeTab = next;
+    try { localStorage.setItem('stitch_aset_last_tab', next); } catch (_) {}
     if (updateHash && w.location.hash !== '#' + next) {
       try { w.history.replaceState(null, '', '#' + next); } catch (_) { w.location.hash = next; }
       w.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -2371,9 +2377,11 @@
 
   function boot() {
     if (!d.getElementById('asetPanelInventaris')) return;
-    switchTab(resolveTab(), false);
+    const initTab = resolveTab();
+    switchTab(initTab, !w.location.hash);
     w.addEventListener('hashchange', () => {
-      const t = resolveTab();
+      const h = String(w.location.hash || '').replace(/^#/, '').toLowerCase();
+      const t = TABS.includes(h) ? h : resolveTab();
       if (t !== _activeTab) switchTab(t, false);
     });
     // Seamless auto-sync saat ada perubahan data aset (same-tab / cross-tab / kembali ke tab)

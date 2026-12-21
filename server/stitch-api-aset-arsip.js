@@ -482,7 +482,7 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
                       p.id AS periode_id, p.periode, p.periode_label,
                       TO_CHAR(p.deadline, 'YYYY-MM-DD') AS deadline, p.is_wajib,
                       p.doc_id, p.catatan, p.uploaded_by, p.uploaded_at,
-                      d.judul AS doc_judul, d.status AS doc_status, d.link_file AS doc_link, d.files AS doc_files
+                      d.judul AS doc_judul, d.status AS doc_status, d.url AS doc_link, d.files AS doc_files
                FROM public.kertas_kerja k
                JOIN public.pks_subkegiatan s ON s.id = k.subkegiatan_id
                LEFT JOIN public.user_list ul ON ul."NIP" = k.pic_id

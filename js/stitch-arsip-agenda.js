@@ -979,8 +979,11 @@
 
   function resolveTabFromHash() {
     const h = String(w.location.hash || '').replace(/^#/, '').toLowerCase();
-    if (h === 'agenda-surat') return 'agenda-surat';
-    if (h === 'agenda-sppd') return 'agenda-sppd';
+    if (TAB_META[h]) return h;
+    try {
+      const saved = String(localStorage.getItem('stitch_arsip_last_tab') || '').toLowerCase();
+      if (TAB_META[saved]) return saved;
+    } catch (_) {}
     return 'dokumen';
   }
 
@@ -1049,6 +1052,7 @@
   function switchTab(tab, updateHash = true) {
     const next = TAB_META[tab] ? tab : 'dokumen';
     _activeTab = next;
+    try { localStorage.setItem('stitch_arsip_last_tab', next); } catch (_) {}
 
     if (updateHash && w.location.hash !== '#' + next) {
       try { w.history.replaceState(null, '', '#' + next); } catch (_) { w.location.hash = next; }
@@ -2919,9 +2923,11 @@
 
   function boot() {
     if (!d.getElementById('arsipPanelDokumen')) return;
-    switchTab(resolveTabFromHash(), false);
+    const initTab = resolveTabFromHash();
+    switchTab(initTab, !w.location.hash);
     w.addEventListener('hashchange', () => {
-      const t = resolveTabFromHash();
+      const h = String(w.location.hash || '').replace(/^#/, '').toLowerCase();
+      const t = TAB_META[h] ? h : resolveTabFromHash();
       if (t !== _activeTab) switchTab(t, false);
     });
   }
