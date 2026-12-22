@@ -3,6 +3,8 @@
 // Digunakan saat proxy upstream (peta-ekonomi) mengembalikan 401 (auth mismatch /
 // secret mismatch / session expired), 502/503 (upstream down), atau saat koneksi gagal.
 
+import { canUserSubmitDisposisi, notifySuratMasukWa, notifyDisposisiWa } from './agenda-openwa.js';
+
 const BIDANG_BANKDATA = [3, 4, 5];
 
 // Per-key async mutex untuk mencegah race condition auto-nomor & versioning
@@ -1009,11 +1011,29 @@ export async function handleArsipDbRequest(req, res, target, doQuery) {
         );
         return rows[0];
       });
+      notifySuratMasukWa(item, req);
       res.status(201).json({ ok: true, item });
       return true;
     } catch (err) {
       console.error('[arsip-db] POST /api/agenda/surat-masuk error:', err);
       res.status(500).json({ ok: false, message: 'Gagal menyimpan surat masuk: ' + err.message });
+      return true;
+    }
+  }
+
+  const mSmSingle = pathname.match(/^\/api\/agenda\/surat-masuk\/(\d+)$/);
+  if (mSmSingle && method === 'GET') {
+    try {
+      const smId = Number(mSmSingle[1]);
+      const { rows } = await doQuery(`SELECT * FROM agenda_surat_masuk WHERE id = $1 LIMIT 1`, [smId]);
+      if (!rows.length) {
+        res.status(404).json({ ok: false, message: 'Surat masuk tidak ditemukan' });
+        return true;
+      }
+      res.json({ ok: true, item: rows[0] });
+      return true;
+    } catch (err) {
+      res.status(500).json({ ok: false, message: 'Gagal mengambil detail surat masuk: ' + err.message });
       return true;
     }
   }
@@ -1046,6 +1066,13 @@ export async function handleArsipDbRequest(req, res, target, doQuery) {
   }
 
   if (mSmDisp && method === 'POST') {
+    if (!canUserSubmitDisposisi(req.user)) {
+      res.status(403).json({
+        ok: false,
+        message: 'Hanya Pimpinan (Kepala Badan / Sekretaris / Kepala Bidang) atau Admin yang berwenang mengisi disposisi.',
+      });
+      return true;
+    }
     try {
       await doQuery(`
         CREATE TABLE IF NOT EXISTS agenda_disposisi (
@@ -1080,6 +1107,8 @@ export async function handleArsipDbRequest(req, res, target, doQuery) {
         ]
       );
       await doQuery(`UPDATE agenda_surat_masuk SET status = $1, updated_at = NOW() WHERE id = $2`, [statusTl, smId]).catch(() => {});
+      const smRows = await doQuery(`SELECT * FROM agenda_surat_masuk WHERE id = $1 LIMIT 1`, [smId]).catch(() => ({ rows: [] }));
+      notifyDisposisiWa({ surat: smRows.rows[0] || { id: smId }, disposisi: rows[0] }, req);
       res.status(201).json({ ok: true, item: rows[0] });
       return true;
     } catch (err) {
@@ -1091,6 +1120,13 @@ export async function handleArsipDbRequest(req, res, target, doQuery) {
 
   const mDispItem = pathname.match(/^\/api\/agenda\/disposisi\/(\d+)$/);
   if (mDispItem && (method === 'PUT' || method === 'PATCH')) {
+    if (!canUserSubmitDisposisi(req.user)) {
+      res.status(403).json({
+        ok: false,
+        message: 'Hanya Pimpinan atau Admin yang berwenang mengubah disposisi.',
+      });
+      return true;
+    }
     try {
       const dispId = Number(mDispItem[1]);
       const b = req.body || {};

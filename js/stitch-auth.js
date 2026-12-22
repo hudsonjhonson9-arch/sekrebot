@@ -196,8 +196,10 @@
         }
       } catch (_) {}
       setTimeout(function () { expiredHandled = false; }, 3000);
-    } else {                        // halaman portal: kembali ke login.html
-      location.replace('login.html');
+    } else {                        // halaman portal: kembali ke login.html + simpan tujuan (?next=)
+      const curPath = (location.pathname || '') + (location.search || '') + (location.hash || '');
+      const nextParam = (curPath && !/login\.html/i.test(curPath)) ? ('?next=' + encodeURIComponent(curPath)) : '';
+      location.replace('login.html' + nextParam);
     }
   }
 

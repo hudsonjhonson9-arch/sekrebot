@@ -1424,8 +1424,21 @@
     d.body.appendChild(wrap);
   }
 
+  function canCurrentUserDisposisi() {
+    try {
+      const role = String(localStorage.getItem('MY_ROLE') || '').toUpperCase().trim();
+      if (['ADMIN', 'SUPERADMIN', 'SUPER_ADMIN', 'DEVELOPER', 'PIMPINAN', 'KABAN', 'KEPALA', 'SEKRETARIS', 'KABID'].includes(role)) return true;
+      const perms = JSON.parse(localStorage.getItem('MY_PERMISSIONS') || '[]');
+      if (Array.isArray(perms) && (perms.includes('arsip.disposisi') || perms.includes('admin.all') || perms.includes('*'))) return true;
+      const jab = String(localStorage.getItem('MY_JABATAN') || '').trim();
+      if (/\b(kepala\s*(badan|bapperida|bidang)|sekretaris)\b/i.test(jab)) return true;
+    } catch (_) {}
+    return false;
+  }
+
   async function openDisposisiModal(suratId, suratObj = null) {
     if (!suratId) return;
+    const canEditDisp = canCurrentUserDisposisi();
     closeStitchOverlay('stitchDisposisiOverlay');
     ensurePegawaiLoaded().catch(() => {});
     if (!d.getElementById('agendaPegawaiDatalist')) {
@@ -1486,15 +1499,17 @@
                 <button type="button" data-wa-disp="${h.id}" title="Salin format WhatsApp disposisi ini" class="p-1 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer">
                   <span class="material-symbols-outlined text-[15px]">share</span>
                 </button>
-                ${!isSelesai ? `
+                ${canEditDisp && !isSelesai ? `
                   <button type="button" data-done-disp="${h.id}" title="Tandai Selesai" class="px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-600 hover:text-white text-emerald-700 dark:text-emerald-300 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors">
                     <span class="material-symbols-outlined text-[13px]">check_circle</span>
                     <span>Selesai</span>
                   </button>
                 ` : ''}
-                <button type="button" data-del-disp="${h.id}" title="Hapus entri ini" class="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer">
-                  <span class="material-symbols-outlined text-[15px]">delete</span>
-                </button>
+                ${canEditDisp ? `
+                  <button type="button" data-del-disp="${h.id}" title="Hapus entri ini" class="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer">
+                    <span class="material-symbols-outlined text-[15px]">delete</span>
+                  </button>
+                ` : ''}
               </div>
             </div>
 
@@ -1627,15 +1642,18 @@
               <div class="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">Dari: <strong>${esc(surat.asal_surat || '-')}</strong> · No. Surat: <span class="font-mono">${esc(surat.nomor_surat_asli || '-')}</span> (${esc(fmtDate(surat.tanggal_surat))})</div>
             </div>
             ${hasFile ? `
-              <div class="pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between">
-                <span class="text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1 font-medium">
-                  <span class="material-symbols-outlined text-[15px]">attach_file</span>
-                  <span>Tersedia Berkas Lampiran</span>
-                </span>
-                <a href="${esc(fileUrl)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:underline text-[11px] font-bold inline-flex items-center gap-1">
-                  <span>Buka Berkas</span>
-                  <span class="material-symbols-outlined text-[14px]">open_in_new</span>
-                </a>
+              <div class="pt-2 border-t border-slate-200/60 dark:border-slate-700/60 flex flex-col gap-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1 font-medium">
+                    <span class="material-symbols-outlined text-[15px]">attach_file</span>
+                    <span>Tersedia Berkas Lampiran</span>
+                  </span>
+                  <a href="${esc(fileUrl)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:underline text-[11px] font-bold inline-flex items-center gap-1">
+                    <span>Buka Berkas</span>
+                    <span class="material-symbols-outlined text-[14px]">open_in_new</span>
+                  </a>
+                </div>
+                ${(/^data:image\//i.test(fileUrl) || /\.(jpe?g|png|webp)(\?|$)/i.test(fileUrl)) ? `<a href="${esc(fileUrl)}" target="_blank" rel="noopener noreferrer" class="block rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 max-h-56"><img src="${esc(fileUrl)}" alt="Foto Surat Masuk" class="w-full max-h-56 object-contain"></a>` : ''}
               </div>
             ` : ''}
           </div>
@@ -1649,8 +1667,15 @@
             <div id="stDispHistBox" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
           </div>
 
+          ${!canEditDisp ? `
+            <div class="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs flex items-center gap-2">
+              <span class="material-symbols-outlined text-[18px] shrink-0">lock</span>
+              <span><b>Mode Baca Saja</b> — Hanya akun Pimpinan (Kepala Badan / Sekretaris / Kepala Bidang) atau Admin yang berwenang mengisi disposisi.</span>
+            </div>
+          ` : ''}
+
           <!-- Form Tambah Disposisi Baru / Lanjutan -->
-          <div class="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-3">
+          <div id="stDispFormWrap" class="${canEditDisp ? '' : 'hidden '}pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-3">
             <div class="flex items-center justify-between">
               <h4 class="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                 <span class="material-symbols-outlined text-[16px] text-primary">add_circle</span>
@@ -1756,7 +1781,7 @@
           </div>
           <div class="flex items-center gap-2">
             <button type="button" data-close-disp class="px-3.5 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer">Tutup</button>
-            <button type="button" id="stDispSaveBtn" class="px-4 py-1.5 rounded-xl bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-bold shadow-sm cursor-pointer flex items-center gap-1.5">
+            <button type="button" id="stDispSaveBtn" class="${canEditDisp ? '' : 'hidden '}px-4 py-1.5 rounded-xl bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-bold shadow-sm cursor-pointer flex items-center gap-1.5">
               <span class="material-symbols-outlined text-[15px]">send</span>
               <span>Simpan Disposisi</span>
             </button>
@@ -2928,6 +2953,21 @@
     },
   };
 
+  async function openDisposisiFromDeepLink() {
+    const dispId = new URLSearchParams(w.location.search || '').get('disposisi');
+    if (!dispId || !/^\d+$/.test(dispId)) return;
+    switchTab('agenda-surat', false);
+    try {
+      const r = await fetch(`/api/arsip/p/api/agenda/surat-masuk/${dispId}`);
+      const j = await r.json().catch(() => ({}));
+      const surat = j.item || j.data || (j.id ? j : null);
+      if (surat) openDisposisiModal(Number(dispId), surat);
+      else openDisposisiModal(Number(dispId));
+    } catch (_) {
+      openDisposisiModal(Number(dispId));
+    }
+  }
+
   function boot() {
     if (!d.getElementById('arsipPanelDokumen')) return;
     const initTab = resolveTabFromHash();
@@ -2937,6 +2977,7 @@
       const t = TAB_META[h] ? h : resolveTabFromHash();
       if (t !== _activeTab) switchTab(t, false);
     });
+    openDisposisiFromDeepLink();
   }
 
   if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', boot);

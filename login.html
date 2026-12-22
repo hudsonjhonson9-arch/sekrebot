@@ -463,7 +463,9 @@
               if (nama) localStorage.setItem('MY_NAME', nama);
               if (inst) localStorage.setItem('MY_INSTANSI', inst);
             } catch (_) {}
-            window.location.replace('index.html');
+            const nextRaw = new URLSearchParams(window.location.search).get('next') || '';
+            const safeNext = (nextRaw.startsWith('/') && !nextRaw.startsWith('//') && !/login\.html/i.test(nextRaw)) ? nextRaw : '';
+            window.location.replace(safeNext || 'index.html');
             return;
           }
         } catch (_) {}
@@ -490,7 +492,9 @@
           });
           if (res.ok) {
             console.log('[Auth] Active session verified for NIP:', activeNip, '- Redirecting to dashboard...');
-            const targetUrl = (window.StitchRoute && typeof window.StitchRoute.getLandingUrl === 'function') ? window.StitchRoute.getLandingUrl() : (window.innerWidth >= 1024 ? 'desktop.html' : 'index.html');
+            const nextRaw = new URLSearchParams(window.location.search).get('next') || '';
+            const safeNext = (nextRaw.startsWith('/') && !nextRaw.startsWith('//') && !/login\.html/i.test(nextRaw)) ? nextRaw : '';
+            const targetUrl = safeNext || ((window.StitchRoute && typeof window.StitchRoute.getLandingUrl === 'function') ? window.StitchRoute.getLandingUrl() : (window.innerWidth >= 1024 ? 'desktop.html' : 'index.html'));
             window.location.replace(targetUrl);
             return;
           }
