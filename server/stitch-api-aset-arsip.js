@@ -76,7 +76,7 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
       const nip = String(req.query.nip || '').trim();
       const userId = String(req.query.userId || '').trim();
 
-      const [kondisiRes, pRes, opRes, katRes, pjmRes] = await Promise.all([
+      const [kondisiRes, pRes, _opRes, katRes, pjmRes] = await Promise.all([
         query(`
           SELECT kondisi, count(*)::int AS count 
           FROM "SIMAPO".unit_aset 
@@ -442,6 +442,27 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
   });
 
   // 15. KERTAS KERJA PKS (peta-ekonomi parity: Program -> Kegiatan -> Sub Kegiatan -> Output -> Periode)
+  let _subPicColsReady = false;
+  async function ensureSubPicCols() {
+    if (_subPicColsReady) return;
+    try {
+      await query('ALTER TABLE public.pks_subkegiatan ADD COLUMN IF NOT EXISTS pic_id TEXT');
+      await query('ALTER TABLE public.pks_subkegiatan ADD COLUMN IF NOT EXISTS pic_bidang TEXT');
+      _subPicColsReady = true;
+    } catch (err) {
+      console.warn('[stitch-api] ensureSubPicCols skipped:', err.message);
+    }
+  }
+
+  function parseKodeRekening(raw) {
+    if (raw === undefined) return undefined;
+    if (raw === null || raw === '') return [];
+    const arr = Array.isArray(raw) ? raw : String(raw).split(/[\n,;]+/);
+    return Array.from(new Set(arr.map((x) => String(x || '').trim()).filter(Boolean)));
+  }
+
+  const VALID_SUB_STATUS = new Set(['draft', 'menunggu', 'disetujui', 'ditolak']);
+
   router.get('/pks/tahun', async (_req, res) => {
     try {
       const { rows } = await query(`
@@ -470,14 +491,19 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
   router.get('/pks/tree', async (req, res) => {
     const tahun = parseInt(req.query.tahun, 10) || new Date().getFullYear();
     try {
+      await ensureSubPicCols();
       const [progRes, kegRes, subRes, kkRes] = await Promise.all([
         query('SELECT id, kode, nama, urutan, tahun FROM public.pks_program WHERE tahun = $1 ORDER BY urutan, kode', [tahun]),
         query('SELECT id, program_id, kode, nama, urutan FROM public.pks_kegiatan WHERE tahun = $1 ORDER BY urutan, kode', [tahun]),
-        query(`SELECT id, kegiatan_id, kode, nama, urutan, indikator, target, pagu, kode_rekening,
-                      realisasi, status_validasi, catatan_validasi
-               FROM public.pks_subkegiatan WHERE tahun = $1 ORDER BY urutan, kode`, [tahun]),
+        query(`SELECT s.id, s.kegiatan_id, s.kode, s.nama, s.urutan, s.indikator, s.target, s.pagu, s.kode_rekening,
+                      s.realisasi, s.status_validasi, s.catatan_validasi, s.pic_id,
+                      COALESCE(ul.username, s.pic_id) AS pic_nama,
+                      COALESCE(NULLIF(s.pic_bidang, ''), ul.bidang) AS pic_bidang
+               FROM public.pks_subkegiatan s
+               LEFT JOIN public.user_list ul ON ul."NIP" = s.pic_id
+               WHERE s.tahun = $1 ORDER BY s.urutan, s.kode`, [tahun]),
         query(`SELECT k.id, k.subkegiatan_id, k.nama, k.indikator, k.frekuensi,
-                      k.target_per_tahun, k.pic_id, k.keterangan,
+                      k.target_per_tahun, k.bulan_wajib, k.deadline_rule, k.pic_id, k.keterangan,
                       COALESCE(ul.username, k.pic_id) AS pic_nama, ul.bidang AS pic_unit,
                       p.id AS periode_id, p.periode, p.periode_label,
                       TO_CHAR(p.deadline, 'YYYY-MM-DD') AS deadline, p.is_wajib,
@@ -498,6 +524,7 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
           outputs.set(r.id, {
             id: r.id, subkegiatan_id: r.subkegiatan_id, nama: r.nama, indikator: r.indikator,
             frekuensi: r.frekuensi, target_per_tahun: r.target_per_tahun,
+            bulan_wajib: r.bulan_wajib || '*', deadline_rule: r.deadline_rule || 'year_end',
             pic_id: r.pic_id, pic_nama: r.pic_nama, pic_unit: r.pic_unit,
             keterangan: r.keterangan, periods: [],
           });
@@ -558,26 +585,76 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
   const NAMA_TW = ['', 'I', 'II', 'III', 'IV'];
   const isoDate = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const addDays = (y, m, d, n) => {
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    dt.setUTCDate(dt.getUTCDate() + n);
+    return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
+  };
 
-  function buildPeriodePlan(frekuensi, tahun, targetPerTahun) {
+  function hitungDeadline(rule, tahun, periode) {
+    const nama = String(rule || 'year_end');
+    const [jenis, arg] = nama.split(':');
+    const n = parseInt(arg, 10);
+    if (jenis === 'next_month') {
+      let y = tahun;
+      let m = periode + 1;
+      if (m > 12) { m = 1; y += 1; }
+      const dd = arg === 'last'
+        ? lastDay(y, m)
+        : Math.min(Number.isFinite(n) ? n : 10, lastDay(y, m));
+      return isoDate(y, m, dd);
+    }
+    if (jenis === 'quarter_end' || jenis === 'semiannual_end') {
+      const mEnd = jenis === 'quarter_end' ? periode * 3 : periode * 6;
+      const dEnd = lastDay(tahun, mEnd);
+      const r = addDays(tahun, mEnd, dEnd, Number.isFinite(n) ? n : 10);
+      return isoDate(r.y, r.m, r.d);
+    }
+    if (jenis === 'next_january') return isoDate(tahun + 1, 1, 31);
+    return isoDate(tahun, 12, 31);
+  }
+
+  function hitungBulanWajib(spec, totalPeriode) {
+    const s = String(spec ?? '*').trim();
+    if (s === '' || s === '*') {
+      return new Set(Array.from({ length: totalPeriode }, (_, i) => i + 1));
+    }
+    return new Set(
+      s.split(',').map((x) => parseInt(x.trim(), 10))
+        .filter((n) => Number.isInteger(n) && n >= 1 && n <= totalPeriode)
+    );
+  }
+
+  function buildPeriodePlan(frekuensi, tahun, targetPerTahun, deadlineRule = null, bulanWajib = '*') {
     const f = String(frekuensi || 'Tahunan').toLowerCase();
-    if (f === 'bulanan') {
-      return Array.from({ length: 12 }, (_, i) => ({ periode: i + 1, label: NAMA_BULAN[i + 1], deadline: isoDate(tahun, i + 1, lastDay(tahun, i + 1)) }));
-    }
-    if (f === 'triwulanan') {
-      return [1, 2, 3, 4].map(i => ({ periode: i, label: `Triwulan ${NAMA_TW[i]}`, deadline: isoDate(tahun, i * 3, lastDay(tahun, i * 3)) }));
-    }
-    if (f === 'semesteran') {
-      return [
-        { periode: 1, label: 'Semester I', deadline: isoDate(tahun, 6, 30) },
-        { periode: 2, label: 'Semester II', deadline: isoDate(tahun, 12, 31) },
-      ];
-    }
     const n = Math.max(1, Math.min(24, parseInt(targetPerTahun, 10) || 1));
-    if (f === 'tahunan' || n === 1) {
-      return [{ periode: 1, label: `Tahun ${tahun}`, deadline: isoDate(tahun, 12, 31) }];
+    const defaultRule = f === 'bulanan'
+      ? 'next_month:10'
+      : (f === 'triwulan' || f === 'triwulanan')
+        ? 'quarter_end:10'
+        : f === 'semesteran'
+          ? 'semiannual_end:10'
+          : 'year_end';
+    const rule = deadlineRule || defaultRule;
+
+    let rows;
+    if (f === 'bulanan' && n <= 12) {
+      rows = Array.from({ length: n }, (_, i) => ({ periode: i + 1, label: `${NAMA_BULAN[i + 1]} ${tahun}` }));
+    } else if ((f === 'triwulan' || f === 'triwulanan') && n <= 4) {
+      rows = Array.from({ length: n }, (_, i) => ({ periode: i + 1, label: `Triwulan ${NAMA_TW[i + 1]} ${tahun}` }));
+    } else if (f === 'semesteran' && n <= 2) {
+      rows = Array.from({ length: n }, (_, i) => ({ periode: i + 1, label: `Semester ${i === 0 ? 'I' : 'II'} ${tahun}` }));
+    } else if (f === 'tahunan' && n === 1) {
+      rows = [{ periode: 1, label: `Tahun ${tahun}` }];
+    } else {
+      rows = Array.from({ length: n }, (_, i) => ({ periode: i + 1, label: `Periode ${i + 1} ${tahun}` }));
     }
-    return Array.from({ length: n }, (_, i) => ({ periode: i + 1, label: `Tahap ${i + 1}`, deadline: isoDate(tahun, 12, 31) }));
+    const wajibSet = hitungBulanWajib(bulanWajib, rows.length);
+    return rows.map((r) => ({
+      ...r,
+      deadline: hitungDeadline(rule, tahun, r.periode),
+      is_wajib: wajibSet.has(r.periode),
+    }));
   }
 
   router.post('/pks/:level', async (req, res) => {
@@ -592,6 +669,7 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
     if (cfg.parentCol && !parentId) return res.status(400).json({ ok: false, message: `Induk ${cfg.label} wajib dipilih.` });
 
     try {
+      if (req.params.level === 'subkegiatan') await ensureSubPicCols();
       await query('INSERT INTO public.pks_tahun (tahun) VALUES ($1) ON CONFLICT (tahun) DO NOTHING', [tahun]);
       const urRes = cfg.parentCol
         ? await query(`SELECT COALESCE(MAX(urutan), 0) + 1 AS next FROM ${cfg.table} WHERE tahun = $1 AND ${cfg.parentCol} = $2`, [tahun, parentId])
@@ -601,8 +679,22 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
       const vals = [kode, nama, urutan, tahun];
       if (cfg.parentCol) { cols.push(cfg.parentCol); vals.push(parentId); }
       if (req.params.level === 'subkegiatan') {
-        cols.push('indikator', 'target', 'pagu', 'realisasi');
-        vals.push(b.indikator || null, b.target || null, b.pagu !== '' && b.pagu != null ? Number(b.pagu) : null, b.realisasi !== '' && b.realisasi != null ? Number(b.realisasi) : null);
+        const rek = parseKodeRekening(b.kode_rekening);
+        const stVal = VALID_SUB_STATUS.has(String(b.status_validasi || '').toLowerCase())
+          ? String(b.status_validasi).toLowerCase()
+          : 'draft';
+        cols.push('indikator', 'target', 'pagu', 'realisasi', 'kode_rekening', 'status_validasi', 'catatan_validasi', 'pic_id', 'pic_bidang');
+        vals.push(
+          b.indikator || null,
+          b.target || null,
+          b.pagu !== '' && b.pagu != null ? Number(b.pagu) : null,
+          b.realisasi !== '' && b.realisasi != null ? Number(b.realisasi) : null,
+          rek && rek.length ? rek : null,
+          stVal,
+          b.catatan_validasi || null,
+          String(b.pic_id || '').trim() || null,
+          String(b.pic_bidang || '').trim() || null,
+        );
       }
       const ph = vals.map((_, i) => `$${i + 1}`).join(', ');
       const { rows } = await query(`INSERT INTO ${cfg.table} (${cols.join(', ')}) VALUES (${ph}) RETURNING *`, vals);
@@ -630,17 +722,42 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
       add('nama', String(b.nama).trim());
     }
     if (req.params.level === 'subkegiatan') {
+      await ensureSubPicCols();
       if (b.indikator !== undefined) add('indikator', b.indikator || null);
       if (b.target !== undefined) add('target', b.target || null);
       if (b.pagu !== undefined) add('pagu', b.pagu === '' || b.pagu === null ? null : Number(b.pagu));
       if (b.realisasi !== undefined) add('realisasi', b.realisasi === '' || b.realisasi === null ? null : Number(b.realisasi));
+      if (b.kode_rekening !== undefined) {
+        const rek = parseKodeRekening(b.kode_rekening);
+        add('kode_rekening', rek && rek.length ? rek : null);
+      }
+      if (b.status_validasi !== undefined) {
+        const stVal = String(b.status_validasi || 'draft').toLowerCase();
+        if (!VALID_SUB_STATUS.has(stVal)) return res.status(400).json({ ok: false, message: 'Status validasi tidak valid.' });
+        add('status_validasi', stVal);
+      }
+      if (b.catatan_validasi !== undefined) add('catatan_validasi', String(b.catatan_validasi || '').trim() || null);
+      if (b.pic_id !== undefined) add('pic_id', String(b.pic_id || '').trim() || null);
+      if (b.pic_bidang !== undefined) add('pic_bidang', String(b.pic_bidang || '').trim() || null);
     }
     if (!sets.length) return res.status(400).json({ ok: false, message: 'Tidak ada data yang diubah.' });
     params.push(id);
     try {
       const { rows } = await query(`UPDATE ${cfg.table} SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $${params.length} RETURNING *`, params);
       if (!rows.length) return res.status(404).json({ ok: false, message: `${cfg.label} tidak ditemukan.` });
-      return res.json({ ok: true, message: `${cfg.label} berhasil diperbarui.`, row: rows[0] });
+      let propagated = 0;
+      if (req.params.level === 'subkegiatan' && b.apply_pic_to_outputs && String(b.pic_id || '').trim()) {
+        const upOut = await query(
+          `UPDATE public.kertas_kerja SET pic_id = $1, updated_at = NOW()
+           WHERE subkegiatan_id = $2 AND (pic_id IS NULL OR TRIM(pic_id) = '') RETURNING id`,
+          [String(b.pic_id).trim(), id],
+        );
+        propagated = upOut.rows.length;
+      }
+      const msg = propagated > 0
+        ? `${cfg.label} diperbarui & PIC diterapkan ke ${propagated} output.`
+        : `${cfg.label} berhasil diperbarui.`;
+      return res.json({ ok: true, message: msg, row: rows[0], propagated });
     } catch (err) {
       if (err.code === '23505') return res.status(409).json({ ok: false, message: `Kode ${b.kode} sudah dipakai di tahun yang sama.` });
       return res.status(500).json({ ok: false, message: `Gagal memperbarui ${cfg.label}: ${err.message}` });
@@ -666,22 +783,24 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
     const nama = String(b.nama || '').trim();
     const frekuensi = String(b.frekuensi || 'Tahunan').trim();
     const tahun = parseInt(b.tahun, 10) || new Date().getFullYear();
-    const targetPerTahun = Math.max(1, parseInt(b.target_per_tahun, 10) || (frekuensi === 'Bulanan' ? 12 : frekuensi === 'Triwulanan' ? 4 : frekuensi === 'Semesteran' ? 2 : 1));
+    const targetPerTahun = Math.max(1, Math.min(24, parseInt(b.target_per_tahun, 10) || (frekuensi === 'Bulanan' ? 12 : (frekuensi === 'Triwulan' || frekuensi === 'Triwulanan') ? 4 : frekuensi === 'Semesteran' ? 2 : 1)));
+    const bulanWajib = String(b.bulan_wajib || '*').trim() || '*';
+    const deadlineRule = String(b.deadline_rule || '').trim() || (frekuensi === 'Bulanan' ? 'next_month:10' : (frekuensi === 'Triwulan' || frekuensi === 'Triwulanan') ? 'quarter_end:10' : frekuensi === 'Semesteran' ? 'semiannual_end:10' : 'year_end');
     if (!subId || !nama) return res.status(400).json({ ok: false, message: 'Sub kegiatan dan nama output wajib diisi.' });
     try {
       const { rows } = await query(`
         INSERT INTO public.kertas_kerja (subkegiatan_id, nama, indikator, frekuensi, target_per_tahun, bulan_wajib, deadline_rule, pic_id, keterangan, is_active)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true)
         RETURNING *
-      `, [subId, nama, b.indikator || null, frekuensi, targetPerTahun, b.bulan_wajib || '*', b.deadline_rule || 'year_end', b.pic_id || null, b.keterangan || null]);
+      `, [subId, nama, b.indikator || null, frekuensi, targetPerTahun, bulanWajib, deadlineRule, String(b.pic_id || '').trim() || null, b.keterangan || null]);
       const row = rows[0];
-      const plan = buildPeriodePlan(frekuensi, tahun, targetPerTahun);
+      const plan = buildPeriodePlan(frekuensi, tahun, targetPerTahun, deadlineRule, bulanWajib);
       for (const p of plan) {
         await query(`
           INSERT INTO public.kertas_kerja_periode (kertas_kerja_id, tahun, periode, periode_label, deadline, is_wajib)
-          VALUES ($1, $2, $3, $4, $5, true)
+          VALUES ($1, $2, $3, $4, $5, $6)
           ON CONFLICT (kertas_kerja_id, tahun, periode) DO NOTHING
-        `, [row.id, tahun, p.periode, p.label, p.deadline]);
+        `, [row.id, tahun, p.periode, p.label, p.deadline, p.is_wajib]);
       }
       return res.json({ ok: true, message: `Output "${nama}" dan ${plan.length} periode berhasil ditambahkan.`, row });
     } catch (err) {
@@ -695,18 +814,49 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
     const b = req.body || {};
     const nama = String(b.nama || '').trim();
     if (!nama) return res.status(400).json({ ok: false, message: 'Nama output wajib diisi.' });
+    const frekuensi = String(b.frekuensi || 'Tahunan').trim();
+    const targetPerTahun = Math.max(1, Math.min(24, parseInt(b.target_per_tahun, 10) || 1));
+    const bulanWajib = String(b.bulan_wajib || '*').trim() || '*';
+    const deadlineRule = String(b.deadline_rule || '').trim() || 'year_end';
     try {
       const { rows } = await query(`
         UPDATE public.kertas_kerja
         SET nama = $1, indikator = $2, frekuensi = $3, target_per_tahun = $4,
-            pic_id = $5, keterangan = $6, updated_at = NOW()
-        WHERE id = $7 RETURNING *
-      `, [nama, b.indikator || null, b.frekuensi || 'Tahunan', Math.max(1, parseInt(b.target_per_tahun, 10) || 1), b.pic_id || null, b.keterangan || null, id]);
+            bulan_wajib = $5, deadline_rule = $6, pic_id = $7, keterangan = $8, updated_at = NOW()
+        WHERE id = $9 RETURNING *
+      `, [nama, b.indikator || null, frekuensi, targetPerTahun, bulanWajib, deadlineRule, String(b.pic_id || '').trim() || null, b.keterangan || null, id]);
       if (!rows.length) return res.status(404).json({ ok: false, message: 'Output tidak ditemukan.' });
       return res.json({ ok: true, message: 'Output berhasil diperbarui.', row: rows[0] });
     } catch (err) {
       if (err.code === '23505') return res.status(409).json({ ok: false, message: `Output "${nama}" sudah ada di sub kegiatan ini.` });
       return res.status(500).json({ ok: false, message: 'Gagal memperbarui output: ' + err.message });
+    }
+  });
+
+  router.post('/kertas-kerja/:id/sinkron-wajib', async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    const tahun = parseInt(req.body?.tahun, 10) || new Date().getFullYear();
+    try {
+      const kkRes = await query('SELECT * FROM public.kertas_kerja WHERE id = $1', [id]);
+      const kk = kkRes.rows[0];
+      if (!kk) return res.status(404).json({ ok: false, message: 'Output tidak ditemukan.' });
+      const perRes = await query(
+        'SELECT id, periode, is_wajib FROM public.kertas_kerja_periode WHERE kertas_kerja_id = $1 AND tahun = $2 AND doc_id IS NULL',
+        [id, tahun],
+      );
+      const total = Math.max(perRes.rows.length, parseInt(kk.target_per_tahun, 10) || 1);
+      const wajibSet = hitungBulanWajib(kk.bulan_wajib, total);
+      let diubah = 0;
+      for (const p of perRes.rows) {
+        const nextWajib = wajibSet.has(Number(p.periode));
+        if (Boolean(p.is_wajib) !== nextWajib) {
+          await query('UPDATE public.kertas_kerja_periode SET is_wajib = $1 WHERE id = $2', [nextWajib, p.id]);
+          diubah++;
+        }
+      }
+      return res.json({ ok: true, message: `${diubah} periode disinkronkan untuk tahun ${tahun}.`, diubah });
+    } catch (err) {
+      return res.status(500).json({ ok: false, message: 'Gagal menyinkronkan periode wajib: ' + err.message });
     }
   });
 
@@ -730,15 +880,15 @@ export function mountStitchAsetArsipRoutes(router, ctx) {
       const kkRes = await query('SELECT * FROM public.kertas_kerja WHERE id = $1', [id]);
       const kk = kkRes.rows[0];
       if (!kk) return res.status(404).json({ ok: false, message: 'Output tidak ditemukan.' });
-      const plan = buildPeriodePlan(kk.frekuensi, tahun, kk.target_per_tahun);
+      const plan = buildPeriodePlan(kk.frekuensi, tahun, kk.target_per_tahun, kk.deadline_rule, kk.bulan_wajib);
       let dibuat = 0;
       for (const p of plan) {
         const ins = await query(`
           INSERT INTO public.kertas_kerja_periode (kertas_kerja_id, tahun, periode, periode_label, deadline, is_wajib)
-          VALUES ($1, $2, $3, $4, $5, true)
+          VALUES ($1, $2, $3, $4, $5, $6)
           ON CONFLICT (kertas_kerja_id, tahun, periode) DO NOTHING
           RETURNING id
-        `, [id, tahun, p.periode, p.label, p.deadline]);
+        `, [id, tahun, p.periode, p.label, p.deadline, p.is_wajib]);
         if (ins.rows.length) dibuat++;
       }
       return res.json({ ok: true, message: `${dibuat} periode baru dibuat untuk tahun ${tahun}.`, dibuat });
