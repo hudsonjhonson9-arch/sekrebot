@@ -46,12 +46,25 @@ export function parseMediaFromUrl(urlOrData, fallbackFilename = 'surat-masuk') {
   return null;
 }
 
+const PRIVATE_HOST_RE = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/i;
+
+export function normalizeWaTarget(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (s.includes('@')) return s;
+  let n = s.replace(/\D/g, '');
+  if (!n) return '';
+  if (n.startsWith('0')) n = '62' + n.slice(1);
+  else if (n.startsWith('8')) n = '62' + n;
+  return `${n}@s.whatsapp.net`;
+}
+
 export function resolvePublicOrigin(req) {
   const envUrl = String(process.env.APP_PUBLIC_URL || process.env.PUBLIC_URL || '').trim().replace(/\/$/, '');
-  if (envUrl) return envUrl;
+  if (envUrl && !PRIVATE_HOST_RE.test(envUrl.replace(/^https?:\/\//i, '').split('/')[0])) return envUrl;
   const proto = String(req?.headers?.['x-forwarded-proto'] || 'https').split(',')[0].trim();
   const host = String(req?.headers?.['x-forwarded-host'] || req?.headers?.host || '').split(',')[0].trim();
-  if (host) return `${proto}://${host}`;
+  if (host && !PRIVATE_HOST_RE.test(host)) return `${proto}://${host}`;
   return 'https://absensi.mindcloud.my.id';
 }
 
@@ -118,7 +131,6 @@ export function getAgendaOpenwaSender() {
   if (_cachedSender !== undefined) return _cachedSender;
   if (!process.env.OPENWA_URL) { _cachedSender = null; return null; }
   const chatId = process.env.OPENWA_AGENDA_GROUP || process.env.OPENWA_KET_GROUP || process.env.WA_GROUP_ID || '';
-  if (!chatId) { _cachedSender = null; return null; }
   _cachedSender = openwaSender({
     url: process.env.OPENWA_URL,
     apiKey: process.env.OPENWA_API_KEY,
@@ -126,6 +138,31 @@ export function getAgendaOpenwaSender() {
     chatId,
   });
   return _cachedSender;
+}
+
+async function resolveAgendaWaTarget(req, doQuery) {
+  const mode = String(process.env.OPENWA_AGENDA_MODE || 'test').toLowerCase().trim();
+  if (mode === 'group') {
+    const grp = process.env.OPENWA_AGENDA_GROUP || process.env.OPENWA_KET_GROUP || process.env.WA_GROUP_ID || '';
+    return { chatId: grp, isTest: false };
+  }
+  const envTest = normalizeWaTarget(process.env.OPENWA_AGENDA_TEST_TO || '');
+  if (envTest) return { chatId: envTest, isTest: true };
+  if (typeof doQuery === 'function' && req?.user) {
+    try {
+      const nip = String(req.user.nip || '').trim();
+      const uid = Number(req.user.id || 0);
+      const { rows } = await doQuery(
+        `SELECT nomorhp FROM public.user_list WHERE ($1 <> '' AND "NIP" = $1) OR ($2 > 0 AND id = $2) LIMIT 1`,
+        [nip, uid]
+      );
+      const personal = normalizeWaTarget(rows[0]?.nomorhp || '');
+      if (personal) return { chatId: personal, isTest: true };
+    } catch (err) {
+      console.error('[Agenda/WA] lookup nomorhp user gagal:', err.message);
+    }
+  }
+  return { chatId: '', isTest: true };
 }
 
 export function buildSuratMasukWaText(item, disposisiUrl) {
@@ -164,26 +201,37 @@ export function buildDisposisiWaText({ surat = {}, disposisi = {}, disposisiUrl 
     + `${LINE}\n_Status: ${disposisi.status_tindaklanjut || 'Didisposisi'} • Agenda Surat BAPPERIDA_`;
 }
 
-export function notifySuratMasukWa(item, req) {
+export function notifySuratMasukWa(item, req, doQuery) {
   const send = getAgendaOpenwaSender();
   if (!send || !item) return;
-  const disposisiUrl = buildDisposisiLink(item.id, req);
-  const text = buildSuratMasukWaText(item, disposisiUrl);
-  const rawFile = item.file_url || item.drive_url || '';
-  const absFile = rawFile.startsWith('/') ? `${resolvePublicOrigin(req)}${rawFile}` : rawFile;
-  const parsed = parseMediaFromUrl(absFile, item.file_name || `surat-masuk-${item.id}`);
-  const media = parsed && (parsed.base64 || parsed.url) ? parsed : undefined;
-  Promise.resolve(send({ text, ...(media ? { media } : {}) })).catch((err) => {
+  Promise.resolve(resolveAgendaWaTarget(req, doQuery)).then(({ chatId, isTest }) => {
+    if (!chatId) {
+      console.warn('[Agenda/WA] target WA belum ditemukan (mode tes: isi nomorhp di profil / set OPENWA_AGENDA_TEST_TO).');
+      return;
+    }
+    const disposisiUrl = buildDisposisiLink(item.id, req);
+    const prefix = isTest ? '🧪 *[MODE TES — KHUSUS NOMOR PRIBADI]*\n' : '';
+    const text = prefix + buildSuratMasukWaText(item, disposisiUrl);
+    const rawFile = item.file_url || item.drive_url || '';
+    const absFile = rawFile.startsWith('/') ? `${resolvePublicOrigin(req)}${rawFile}` : rawFile;
+    const parsed = parseMediaFromUrl(absFile, item.file_name || `surat-masuk-${item.id}`);
+    const media = parsed && (parsed.base64 || parsed.url) ? parsed : undefined;
+    return send({ chatId, text, ...(media ? { media } : {}) });
+  }).catch((err) => {
     console.error('[Agenda/WA] kirim surat masuk gagal:', err.message);
   });
 }
 
-export function notifyDisposisiWa({ surat, disposisi }, req) {
+export function notifyDisposisiWa({ surat, disposisi }, req, doQuery) {
   const send = getAgendaOpenwaSender();
   if (!send || !disposisi) return;
-  const disposisiUrl = surat?.id ? buildDisposisiLink(surat.id, req) : '';
-  const text = buildDisposisiWaText({ surat, disposisi, disposisiUrl });
-  Promise.resolve(send({ text })).catch((err) => {
+  Promise.resolve(resolveAgendaWaTarget(req, doQuery)).then(({ chatId, isTest }) => {
+    if (!chatId) return;
+    const disposisiUrl = surat?.id ? buildDisposisiLink(surat.id, req) : '';
+    const prefix = isTest ? '🧪 *[MODE TES — KHUSUS NOMOR PRIBADI]*\n' : '';
+    const text = prefix + buildDisposisiWaText({ surat, disposisi, disposisiUrl });
+    return send({ chatId, text });
+  }).catch((err) => {
     console.error('[Agenda/WA] kirim disposisi gagal:', err.message);
   });
 }

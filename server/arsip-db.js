@@ -1011,7 +1011,7 @@ export async function handleArsipDbRequest(req, res, target, doQuery) {
         );
         return rows[0];
       });
-      notifySuratMasukWa(item, req);
+      notifySuratMasukWa(item, req, doQuery);
       res.status(201).json({ ok: true, item });
       return true;
     } catch (err) {
@@ -1108,7 +1108,7 @@ export async function handleArsipDbRequest(req, res, target, doQuery) {
       );
       await doQuery(`UPDATE agenda_surat_masuk SET status = $1, updated_at = NOW() WHERE id = $2`, [statusTl, smId]).catch(() => {});
       const smRows = await doQuery(`SELECT * FROM agenda_surat_masuk WHERE id = $1 LIMIT 1`, [smId]).catch(() => ({ rows: [] }));
-      notifyDisposisiWa({ surat: smRows.rows[0] || { id: smId }, disposisi: rows[0] }, req);
+      notifyDisposisiWa({ surat: smRows.rows[0] || { id: smId }, disposisi: rows[0] }, req, doQuery);
       res.status(201).json({ ok: true, item: rows[0] });
       return true;
     } catch (err) {
