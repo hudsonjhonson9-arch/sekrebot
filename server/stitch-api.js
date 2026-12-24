@@ -644,10 +644,53 @@ export function createStitchApiRouter(deps = {}) {
     }
   });
 
+  const IZIN_APPROVER_ROLES = new Set([
+    'ADMIN', 'SUPERADMIN', 'SUPER_ADMIN', 'DEVELOPER',
+    'PIMPINAN', 'KABAN', 'KEPALA', 'SEKRETARIS', 'KABID', 'KASUBAG', 'KASUBBAG',
+  ]);
+  const IZIN_APPROVER_JABATAN_RE = /\b(kepala\s*(badan|bapperida|bidang)|sekretaris|kabid|ka\.?\s*bid|kasubag\s*umum|kasubbag\s*umum|kepala\s*sub\s*bagian\s*umum)\b/i;
+
+  async function canApproveIzin(req) {
+    const u = req?.user;
+    if (!u) return false;
+    const role = String(u.role || '').toUpperCase().trim();
+    if (MEDIA_ROLES.has(role) || u.is_admin || IZIN_APPROVER_ROLES.has(role)) return true;
+    const perms = Array.isArray(u.permissions) ? u.permissions : [];
+    if (perms.includes('izin.approve') || perms.includes('admin.keterangan') || perms.includes('admin.all') || perms.includes('*')) return true;
+    if (IZIN_APPROVER_JABATAN_RE.test(String(u.jabatan || ''))) return true;
+    // Lookup Jabatan dari DB jika token JWT belum memuat jabatan
+    try {
+      const nip = String(u.nip || '').trim();
+      const uid = String(u.id || '').trim();
+      if (!nip && !uid) return false;
+      const r = await query(
+        `SELECT "Jabatan" AS jabatan FROM user_list WHERE ($1 <> '' AND "NIP" = $1) OR ($2 <> '' AND id::text = $2) LIMIT 1`,
+        [nip, uid]
+      );
+      if (IZIN_APPROVER_JABATAN_RE.test(String(r?.rows?.[0]?.jabatan || ''))) return true;
+    } catch (_) {}
+    return false;
+  }
+
+  async function requireIzinApprover(req, res, next) {
+    if (await canApproveIzin(req)) return next();
+    return res.status(403).json({
+      ok: false,
+      message: 'Konfirmasi izin hanya dapat dilakukan oleh Kepala, Sekretaris, KABID, Kasubag Umum, atau Admin.',
+    });
+  }
+
+  function prevIsoDate(iso) {
+    const t = Date.parse(`${String(iso || '').slice(0, 10)}T00:00:00Z`);
+    if (!Number.isFinite(t)) return '';
+    return new Date(t - 86400000).toISOString().slice(0, 10);
+  }
+
   // 6. KETERANGAN / IZIN / CUTI / SAKIT (Connected to table ket_temp)
   router.get('/keterangan', async (req, res) => {
     try {
-      const nip = (MEDIA_ROLES.has(req.user?.role) || req.user?.is_admin)
+      const isApprover = await canApproveIzin(req);
+      const nip = isApprover
         ? (req.query.nip ? String(req.query.nip).trim() : null)
         : String(req.user?.nip || '');
       let sql = `
@@ -661,7 +704,7 @@ export function createStitchApiRouter(deps = {}) {
         sql += ` WHERE "NIP" = $1`;
         params.push(nip);
       }
-      sql += ` ORDER BY COALESCE("tgl_mulai", "Tanggal") DESC, "ID_Ket" DESC LIMIT 50`;
+      sql += ` ORDER BY COALESCE("tgl_mulai", "Tanggal") DESC, "ID_Ket" DESC LIMIT 500`;
       const rows = (await query(sql, params)).rows;
       return res.json({ ok: true, data: rows });
     } catch (err) {
@@ -799,6 +842,42 @@ export function createStitchApiRouter(deps = {}) {
         });
       }
 
+      // 3b. Validasi bukti wajib untuk SAKIT berturut-turut (lebih dari 1 hari ATAU kemarin sudah SAKIT & hari ini SAKIT lagi)
+      const hasProof = Boolean(buktiBase64 || driveLink);
+      if (jenis === 'SAKIT' && !hasProof) {
+        if (tglSelesai > tglMulai) {
+          return res.status(400).json({
+            ok: false,
+            message: 'Sakit lebih dari 1 hari wajib menyertakan surat keterangan dokter / bukti lampiran.',
+          });
+        }
+        const prevDay = prevIsoDate(tglMulai);
+        if (prevDay) {
+          const prevKet = (await query(`
+            SELECT 1 FROM ket_temp
+            WHERE "NIP" = $1
+              AND UPPER(COALESCE("Jenis Absen", '')) = 'SAKIT'
+              AND UPPER(COALESCE("Status", 'PENDING')) NOT IN ('DITOLAK', 'BATAL')
+              AND COALESCE(NULLIF("tgl_mulai", ''), "Tanggal") <= $2
+              AND COALESCE(NULLIF("tgl_selesai", ''), NULLIF("tgl_mulai", ''), "Tanggal") >= $2
+            LIMIT 1
+          `, [u.NIP, prevDay])).rows[0];
+          const prevLog = prevKet ? null : (await query(`
+            SELECT 1 FROM "Log_Absen"
+            WHERE "NIP" = $1
+              AND "Tanggal" = $2
+              AND UPPER(COALESCE("Jenis Absen", '')) = 'SAKIT'
+            LIMIT 1
+          `, [u.NIP, prevDay])).rows[0];
+          if (prevKet || prevLog) {
+            return res.status(400).json({
+              ok: false,
+              message: `Kemarin (${prevDay}) sudah tercatat SAKIT. Sakit berturut-turut wajib menyertakan surat keterangan dokter / bukti lampiran.`,
+            });
+          }
+        }
+      }
+
       // Handle file upload: prioritaskan Google Drive (0 byte ke disk lokal bila sukses),
       // fallback ke disk lokal hanya jika GAS_WEBAPP_URL belum diset atau gagal.
       if (buktiBase64) {
@@ -934,7 +1013,7 @@ export function createStitchApiRouter(deps = {}) {
     }
   });
 
-  router.post('/keterangan/approve', requireAdmin, async (req, res) => {
+  router.post('/keterangan/approve', requireIzinApprover, async (req, res) => {
     try {
       const b = req.body || {};
       const idKet = String(b.id_ket || '').trim();

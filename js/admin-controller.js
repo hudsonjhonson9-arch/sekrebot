@@ -2430,7 +2430,7 @@
     loadDesktopHolidays();
 
     // Modal Input Keterangan Pegawai (Admin Desktop -> ket_temp + otomatis menimpa TANPA BERITA di Log_Absen)
-    window.openAdminInputKeteranganModal = async function () {
+    if (typeof window.openAdminInputKeteranganModal !== 'function') window.openAdminInputKeteranganModal = async function () {
       if (typeof Swal === 'undefined') return;
       const pickedOpd = isSuperadminSession() ? getSelectedAgencyRaw() : getInstansiId();
       const inst = (pickedOpd && pickedOpd.toUpperCase() !== 'ALL') ? pickedOpd : '';

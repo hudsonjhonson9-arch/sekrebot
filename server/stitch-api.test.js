@@ -83,7 +83,7 @@ test('USER ditolak 403 di /keterangan/approve dan /admin/monitoring-today', asyn
   const mon = await call(app(USER, q), 'GET', '/api/stitch/admin/monitoring-today');
   assert.equal(mon.status, 403);
   assert.equal(mon.body.ok, false);
-  assert.equal(q.calls.length, 0, 'kedua endpoint admin harus ditolak sebelum query');
+  assert.equal(q.calls.some((c) => /UPDATE\s+ket_temp/i.test(c.sql)), false, 'USER biasa tidak boleh menyentuh ket_temp');
 });
 
 test('ADMIN lolos requireAdmin di /admin-lokasi dan menulis geofence', async () => {
@@ -562,4 +562,39 @@ test('POST /absen memvalidasi hari aktif lokasi dan radius ketat tanpa buffer ak
   });
   assert.equal(rRad.status, 403);
   assert.equal(rRad.body.kode_tolak, 'LOKASI_TIDAK_VALID');
+});
+
+test('POST /keterangan/approve mengizinkan Kepala, Sekretaris, KABID, dan Kasubag Umum', async () => {
+  for (const jab of ['Kepala BAPPERIDA', 'Sekretaris', 'Kepala Bidang PPE', 'Kasubag Umum dan Kepegawaian']) {
+    const q = async (sql) => {
+      if (/SELECT "Jabatan"/i.test(sql)) return { rows: [{ jabatan: jab }] };
+      if (/UPDATE ket_temp/i.test(sql)) return { rows: [{ ID_Ket: 'K99', ID_Pegawai: 9, Nama: 'Budi', NIP: USER.nip, 'Jenis Absen': 'IZIN', tgl_mulai: '2026-12-24', tgl_selesai: '2026-12-24', instansi_id: 'bapperida' }] };
+      return { rows: [] };
+    };
+    const r = await call(app(USER, q), 'POST', '/api/stitch/keterangan/approve', { id_ket: 'K99', status: 'DISETUJUI' });
+    assert.equal(r.status, 200, `${jab} harus diizinkan konfirmasi izin`);
+    assert.equal(r.body.ok, true);
+  }
+});
+
+test('POST /keterangan menolak SAKIT berturut-turut (kemarin & hari ini) tanpa bukti, menerima jika ada bukti', async () => {
+  const qPrevSakit = async (sql, params) => {
+    if (/FROM user_list/i.test(sql)) return { rows: [{ id: 9, username: 'Budi', NIP: USER.nip, instansi_id: 'bapperida' }] };
+    if (/FROM ket_temp[\s\S]*Jenis Absen.*SAKIT/i.test(sql) && params?.[1] === '2026-12-23') {
+      return { rows: [{ '?column?': 1 }] };
+    }
+    if (/INSERT INTO ket_temp/i.test(sql)) return { rows: [{ ID_Ket: 'SKT_1', Status: 'DISETUJUI' }] };
+    return { rows: [] };
+  };
+  const rNoProof = await call(app(USER, qPrevSakit), 'POST', '/api/stitch/keterangan', {
+    nip: USER.nip, jenis: 'SAKIT', tgl_mulai: '2026-12-24', tgl_selesai: '2026-12-24', keterangan: 'Masih demam',
+  });
+  assert.equal(rNoProof.status, 400);
+  assert.match(rNoProof.body.message, /kemarin|berturut-turut|bukti/i);
+
+  const rWithProof = await call(app(USER, qPrevSakit), 'POST', '/api/stitch/keterangan', {
+    nip: USER.nip, jenis: 'SAKIT', tgl_mulai: '2026-12-24', tgl_selesai: '2026-12-24', keterangan: 'Masih demam', drive_link: 'https://drive.google.com/file/d/dokter',
+  });
+  assert.equal(rWithProof.status, 200);
+  assert.equal(rWithProof.body.ok, true);
 });

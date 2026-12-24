@@ -17,13 +17,46 @@ export function dateRange(start, end) {
 }
 function toMinutes(v) { const m=/^(\d{1,2}):(\d{2})/.exec(String(v||'')); return m ? Number(m[1])*60+Number(m[2]) : null; }
 
+const IZIN_APPROVER_ROLES = new Set([
+  'ADMIN', 'SUPERADMIN', 'SUPER_ADMIN', 'DEVELOPER',
+  'PIMPINAN', 'KABAN', 'KEPALA', 'SEKRETARIS', 'KABID', 'KASUBAG', 'KASUBBAG',
+]);
+const IZIN_APPROVER_JABATAN_RE = /\b(kepala\s*(badan|bapperida|bidang)|sekretaris|kabid|ka\.?\s*bid|kasubag\s*umum|kasubbag\s*umum|kepala\s*sub\s*bagian\s*umum)\b/i;
+
+async function canApproveIzinDb(req, query) {
+  if (roleIsAdmin(req)) return true;
+  const u = req?.user;
+  if (!u) return false;
+  if (IZIN_APPROVER_ROLES.has(String(u.role || '').toUpperCase().trim())) return true;
+  if (IZIN_APPROVER_JABATAN_RE.test(String(u.jabatan || ''))) return true;
+  try {
+    const nip = String(u.nip || '').trim();
+    const uid = String(u.id || '').trim();
+    if (!nip && !uid) return false;
+    const r = await query(
+      `SELECT "Jabatan" AS jabatan FROM user_list WHERE ($1 <> '' AND "NIP" = $1) OR ($2 <> '' AND id::text = $2) LIMIT 1`,
+      [nip, uid]
+    );
+    return IZIN_APPROVER_JABATAN_RE.test(String(r?.rows?.[0]?.jabatan || ''));
+  } catch (_) {
+    return false;
+  }
+}
+
+function prevIsoDate(iso) {
+  const t = Date.parse(`${String(iso || '').slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(t)) return '';
+  return new Date(t - 86400000).toISOString().slice(0, 10);
+}
+
 export function createAttendanceDataRouter({ query, withTransaction, notify, adminNotifications, gasUpsert }) {
   const router = express.Router();
 
   // KETERANGAN / IZIN
   router.get('/keterangan', async (req,res) => {
     try {
-      const isAdmin = roleIsAdmin(req) && (req.query.is_admin === 'true' || req.query.status === 'PENDING');
+      const canApprove = await canApproveIzinDb(req, query);
+      const isAdmin = canApprove && (req.query.is_admin === 'true' || req.query.status === 'PENDING');
       const requestedInst = req.query.instansi_id || req.user.instansi_id;
       const {inst,allowed}=instScope(req, requestedInst); if (!allowed) return fail(res,403,'Forbidden');
       const params=[]; let sql=`SELECT "ID_Ket" AS id_ket, "ID_Pegawai"::text AS user_id, "Nama" AS nama, "NIP" AS nip, "Tanggal" AS tanggal, "tgl_mulai" AS tgl_mulai, "tgl_selesai" AS tgl_selesai, "Jam" AS jam, "Jenis Absen" AS jenis, "Ket" AS keterangan, "Status" AS status, "drive_link" AS drive_link, "request_id", instansi_id FROM ket_temp WHERE 1=1`;
@@ -53,6 +86,14 @@ export function createAttendanceDataRouter({ query, withTransaction, notify, adm
       const dates=dateRange(start,end); const durasi=dates.length; const hasProof=Boolean(b.bukti_base64 || b.drive_link);
       if(jenis==='TUGAS'&&!hasProof) return fail(res,400,'Surat Tugas / Dinas Luar wajib menyertakan bukti.');
       if(jenis==='SAKIT'&&durasi>1&&!hasProof) return fail(res,400,`Izin Sakit lebih dari 1 hari (${durasi} hari) wajib menyertakan bukti.`);
+      if(jenis==='SAKIT'&&!hasProof){
+        const prevDay=prevIsoDate(start);
+        if(prevDay){
+          const prevKet=(await query(`SELECT 1 FROM ket_temp WHERE "NIP"=$1 AND UPPER(COALESCE("Jenis Absen",''))='SAKIT' AND UPPER(COALESCE("Status",'PENDING')) NOT IN ('DITOLAK','BATAL') AND COALESCE(NULLIF("tgl_mulai",''),"Tanggal")<=$2 AND COALESCE(NULLIF("tgl_selesai",''),NULLIF("tgl_mulai",''),"Tanggal")>=$2 LIMIT 1`,[emp.nip||'',prevDay])).rows[0];
+          const prevLog=prevKet?null:(await query(`SELECT 1 FROM "Log_Absen" WHERE "NIP"=$1 AND "Tanggal"=$2 AND UPPER(COALESCE("Jenis Absen",''))='SAKIT' LIMIT 1`,[emp.nip||'',prevDay])).rows[0];
+          if(prevKet||prevLog) return fail(res,400,`Kemarin (${prevDay}) sudah tercatat SAKIT. Sakit berturut-turut wajib menyertakan surat keterangan dokter / bukti lampiran.`);
+        }
+      }
       if(!isAdmin){ const now=new Date(); const parts=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Makassar',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(now); const mins=Number(parts.find(x=>x.type==='hour').value)*60+Number(parts.find(x=>x.type==='minute').value); if(mins>480) return fail(res,400,'Lewat batas waktu pengajuan. Pengajuan keterangan hanya bisa dikirim sebelum jam 08:00 WITA.'); }
       const requestId=String(b.request_id||'').trim();
       if(requestId){ const prior=(await query(`SELECT "ID_Ket" AS id_ket,"Status" AS status FROM ket_temp WHERE request_id=$1 LIMIT 1`,[requestId])).rows[0]; if(prior) return ok(res,{message:'Pengajuan sudah diterima.',data:prior}); }
@@ -105,7 +146,7 @@ export function createAttendanceDataRouter({ query, withTransaction, notify, adm
   );
 
   router.post('/keterangan/approve', async(req,res)=>{
-    if(!roleIsAdmin(req))return fail(res,403,'Forbidden');
+    if(!(await canApproveIzinDb(req, query)))return fail(res,403,'Konfirmasi izin hanya dapat dilakukan oleh Kepala, Sekretaris, KABID, Kasubag Umum, atau Admin.');
     try{const b=req.body||{};const id=String(b.id_ket||'').replace(/_\d{2}$/,'');const action=String(b.action||'').toUpperCase();const jenis=String(b.jenis||'').toUpperCase();if(!id||!['APPROVE','REJECT'].includes(action)||!jenis)return fail(res,400,'id_ket, action, dan jenis wajib diisi.');const row=(await query(`SELECT * FROM ket_temp WHERE "ID_Ket"=$1 LIMIT 1`,[id])).rows[0];if(!row)return fail(res,404,'Data tidak ditemukan di ket_temp.');if(!sameInstansi(req.user,row.instansi_id))return fail(res,403,'Forbidden');const dates=dateRange(row.tgl_mulai,row.tgl_selesai||row.tgl_mulai);const newStatus=action==='APPROVE'?'DISETUJUI':'DITOLAK';await withTransaction(async client=>{await client.query(`UPDATE ket_temp SET "Status"=$1,"Jenis Absen"=$2 WHERE "ID_Ket"=$3`,[newStatus,action==='APPROVE'?jenis:`${jenis} DITOLAK`,id]);if(action==='APPROVE'){await applyApprovedKeterangan(client,{row,dates,jenis,emp:{id:String(row.ID_Pegawai),username:row.Nama,nip:row.NIP,instansi_id:row.instansi_id},requestId:row.request_id,ket:row.Ket,jam:row.Jam});}});if(adminNotifications){adminNotifications.notifyIzinResolved({idKet:id,status:newStatus,nama:row.Nama,nip:row.NIP,instansi_id:row.instansi_id});}if(notify)notify({kind:'approve',action,jenis,nama:row.Nama,nip:row.NIP,ket:row.Ket,tglRange:row.Tanggal||(row.tgl_mulai===row.tgl_selesai?row.tgl_mulai:`${row.tgl_mulai} s.d. ${row.tgl_selesai}`),instansi_id:row.instansi_id}).catch(e=>console.error('[keterangan/notify]',e));return ok(res,{message:action==='APPROVE'?'Keterangan disetujui.':'Keterangan ditolak.'});}catch(e){console.error('[keterangan/approve]',e);return fail(res,500,'Gagal memproses persetujuan.');}}
   );
 
