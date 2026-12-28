@@ -34,7 +34,7 @@ process.env.GAS_WEBAPP_URL = GAS_URL;
 process.env.GAS_SHARED_SECRET = GAS_SECRET;
 
 import { decodeDataUrl, fileIdFromDriveUrl, MAX_IMAGE_BYTES } from './media-payload.js';
-import { gasHealth, gasUpsert, existingFileId } from './gas.js';
+import { gasHealth, gasUpsert, gasArsipUpload, existingFileId } from './gas.js';
 
 const REAL_FETCH = globalThis.fetch;
 
@@ -245,6 +245,51 @@ test('callGas_ melapor respons bukan JSON dan body JSON null', async () => {
       /Apps Script HTTP 200/,
     );
   } finally {
+    restoreFetch();
+  }
+});
+
+test('gasUrl_ membersihkan trailing slash, spasi, dan kutip agar tidak 404', async () => {
+  const savedUrl = process.env.GAS_WEBAPP_URL;
+  const savedSecret = process.env.GAS_SHARED_SECRET;
+  const urls = [];
+  stubFetch(async (url) => {
+    urls.push(url);
+    return okJson({ ok: true, folderId: 'F1' });
+  });
+  try {
+    process.env.GAS_WEBAPP_URL = `  "${GAS_URL}/"  `;
+    process.env.GAS_SHARED_SECRET = ` '${GAS_SECRET}' `;
+    const out = await gasHealth();
+    assert.equal(out.ok, true);
+    assert.equal(urls[0], `${GAS_URL}?action=health&token=${GAS_SECRET}`);
+  } finally {
+    process.env.GAS_WEBAPP_URL = savedUrl;
+    process.env.GAS_SHARED_SECRET = savedSecret;
+    restoreFetch();
+  }
+});
+
+test('gasArsipUpload mengirim action direct + group:true ke Apps Script Arsip Digital', async () => {
+  const saved = process.env.ARSIP_GAS_WEBAPP_URL;
+  const calls = [];
+  stubFetch(async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return okJson({ message: 'Dokumen berhasil diunggah', fileId: 'DRV_PDF_1', fileUrl: 'https://drive.google.com/file/d/DRV_PDF_1/view', size: '120 KB' });
+  });
+  try {
+    process.env.ARSIP_GAS_WEBAPP_URL = 'https://arsip-gas.test.invalid/exec/';
+    const out = await gasArsipUpload({ filename: 'surat.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0=', title: 'Surat Masuk' });
+    assert.equal(calls[0].url, 'https://arsip-gas.test.invalid/exec');
+    assert.equal(calls[0].body.action, 'direct');
+    assert.equal(calls[0].body.group, true);
+    assert.equal(calls[0].body.file, 'JVBERi0=');
+    assert.equal(calls[0].body.filename, 'surat.pdf');
+    assert.equal(out.fileId, 'DRV_PDF_1');
+    assert.equal(out.url, 'https://drive.google.com/file/d/DRV_PDF_1/view');
+  } finally {
+    if (saved === undefined) delete process.env.ARSIP_GAS_WEBAPP_URL;
+    else process.env.ARSIP_GAS_WEBAPP_URL = saved;
     restoreFetch();
   }
 });

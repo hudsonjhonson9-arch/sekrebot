@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { buatTokenArsip, bersihkanSecret } from './arsip-sso.js';
 import { query as queryDb } from './db.js';
-import { gasUpsert } from './gas.js';
+import { gasArsipUpload } from './gas.js';
 import { roleArsip, R_ADMIN } from './arsip-role.js';
 import { handleArsipDbRequest } from './arsip-db.js';
 import { renderSppdDocxBuffer, renderSppdBundleZipBuffer } from './arsip-sppd-docx.js';
@@ -16,6 +16,7 @@ export function createArsipRouter(deps = {}) {
   const secret = bersihkanSecret(deps.secret ?? process.env.ARSIP_SESSION_SECRET);
   const doFetch = deps.fetchImpl ?? globalThis.fetch;
   const doQuery = deps.query ?? queryDb;
+  const doArsipUpload = deps.arsipUpload ?? gasArsipUpload;
 
   const siap = () => Boolean(baseUrl && secret);
   async function getUserRolePerms(req) {
@@ -159,16 +160,16 @@ export function createArsipRouter(deps = {}) {
     }
   });
 
-  // Upload file ke Drive lewat Apps Script, balikan { fileId, url }. Bukan proxy:
-  // GAS dipanggil langsung dari server absensi (secret GAS tidak pernah ke browser).
+  // Upload dokumen Arsip / Agenda Surat / Kertas Kerja ke Drive lewat Apps Script
+  // Arsip Digital (peta-ekonomi Code.gs — mendukung PDF, Office, dan gambar).
   router.post('/docs/upload-file', async (req, res) => {
     if (!(await bolehTulis(req))) return res.status(403).json({ ok: false, message: 'Tidak berwenang.' });
     try {
-      const { filename, mimeType, dataBase64, fileId } = req.body ?? {};
+      const { filename, mimeType, dataBase64, title } = req.body ?? {};
       if (!filename || !dataBase64) {
         return res.status(400).json({ ok: false, message: 'filename dan dataBase64 wajib.' });
       }
-      const out = await gasUpsert({ filename, mimeType, dataBase64, fileId });
+      const out = await doArsipUpload({ filename, mimeType, dataBase64, title });
       res.json({ ok: true, ...out });
     } catch (e) {
       res.status(502).json({ ok: false, message: e.message });

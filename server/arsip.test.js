@@ -49,7 +49,7 @@ async function via(app, path, headers = {}, init = {}) {
 
 // roleDb = isi kolom user_credentials.role (tabel arsipdigital), karena gate tulis
 // dan /me tidak lagi membaca role absensi dari user_list.
-function harness({ fetchImpl, baseUrl = UPSTREAM, secret = SECRET, user = ME, roleDb = 'Admin', queryImpl } = {}) {
+function harness({ fetchImpl, arsipUpload, baseUrl = UPSTREAM, secret = SECRET, user = ME, roleDb = 'Admin', queryImpl } = {}) {
   const captured = [];
   const app = express();
   app.use(express.json());
@@ -59,6 +59,7 @@ function harness({ fetchImpl, baseUrl = UPSTREAM, secret = SECRET, user = ME, ro
     createArsipRouter({
       baseUrl,
       secret,
+      arsipUpload,
       query: async (sql, params) => {
         if (queryImpl) return queryImpl(sql, params);
         if (typeof sql === 'string' && sql.includes('user_credentials')) {
@@ -192,6 +193,29 @@ test('upload-file: 400 tanpa filename/dataBase64 (admin)', async () => {
     { method: 'POST', body: '{}' }
   );
   assert.equal(r.status, 400);
+});
+
+test('upload-file: sukses meneruskan PDF ke gasArsipUpload dan mengembalikan fileId + url', async () => {
+  const uploads = [];
+  const { app } = harness({
+    arsipUpload: async (arg) => {
+      uploads.push(arg);
+      return { fileId: 'PDF123', url: 'https://drive.google.com/file/d/PDF123/view', size: '50 KB' };
+    },
+  });
+  const r = await via(
+    app,
+    '/api/arsip/docs/upload-file',
+    { 'Content-Type': 'application/json' },
+    { method: 'POST', body: JSON.stringify({ filename: 'surat-masuk.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0=' }) }
+  );
+  assert.equal(r.status, 200);
+  const body = JSON.parse(r.body);
+  assert.equal(body.ok, true);
+  assert.equal(body.fileId, 'PDF123');
+  assert.equal(body.url, 'https://drive.google.com/file/d/PDF123/view');
+  assert.equal(uploads.length, 1);
+  assert.equal(uploads[0].filename, 'surat-masuk.pdf');
 });
 
 test('whitelist /p/*: path diizinkan diteruskan, query string ikut', async () => {
