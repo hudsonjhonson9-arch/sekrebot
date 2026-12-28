@@ -72,11 +72,47 @@ export async function gasUpsert({ filename, mimeType, dataBase64, fileId }) {
   return { fileId: out.fileId, url: out.url };
 }
 
+// Deteksi format biner nyata dari magic bytes agar file yang ekstensinya salah
+// (mis. gambar WhatsApp berformat WebP/PNG yang tersimpan sebagai .jpeg) tetap
+// cocok dengan validasi isi file di Apps Script.
+function normalizeArsipFile_({ filename, mimeType, dataBase64 }) {
+  const rawName = String(filename || 'dokumen.bin').trim();
+  let nextName = rawName;
+  let nextMime = mimeType || 'application/octet-stream';
+  try {
+    const head = Buffer.from(String(dataBase64 || '').slice(0, 32), 'base64');
+    if (head.length >= 12) {
+      const extM = rawName.match(/\.([A-Za-z0-9]+)$/);
+      const ext = extM ? extM[1].toLowerCase() : '';
+      const base = extM ? rawName.slice(0, -extM[0].length) : rawName;
+      let detected = null;
+      if (head[0] === 0xFF && head[1] === 0xD8 && head[2] === 0xFF) {
+        detected = { exts: ['jpg', 'jpeg'], ext: 'jpg', mime: 'image/jpeg' };
+      } else if (head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4E && head[3] === 0x47) {
+        detected = { exts: ['png'], ext: 'png', mime: 'image/png' };
+      } else if (head[0] === 0x52 && head[1] === 0x49 && head[2] === 0x46 && head[3] === 0x46 &&
+                 head[8] === 0x57 && head[9] === 0x45 && head[10] === 0x42 && head[11] === 0x50) {
+        detected = { exts: ['webp'], ext: 'webp', mime: 'image/webp' };
+      } else if (head[0] === 0x47 && head[1] === 0x49 && head[2] === 0x46 && head[3] === 0x38) {
+        detected = { exts: ['gif'], ext: 'gif', mime: 'image/gif' };
+      } else if (head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46) {
+        detected = { exts: ['pdf'], ext: 'pdf', mime: 'application/pdf' };
+      }
+      if (detected && !detected.exts.includes(ext)) {
+        nextName = `${base}.${detected.ext}`;
+        nextMime = detected.mime;
+      }
+    }
+  } catch (_) {}
+  return { filename: nextName, mimeType: nextMime };
+}
+
 // Upload dokumen arsip / agenda surat / kertas kerja (PDF, DOCX, XLSX, gambar)
 // ke Google Drive melalui Apps Script Arsip Digital (peta-ekonomi Code.gs mode
 // direct dengan group: true agar tidak menduplikasi POST /api/docs di sisi GAS).
 export async function gasArsipUpload({ filename, mimeType, dataBase64, title }) {
   const targetUrl = cleanUrl_(process.env.ARSIP_GAS_WEBAPP_URL) || DEFAULT_ARSIP_GAS_URL;
+  const norm = normalizeArsipFile_({ filename, mimeType, dataBase64 });
   const ctrl = new AbortController();
   const tid = setTimeout(() => ctrl.abort(), ARSIP_UPLOAD_TIMEOUT_MS);
   try {
@@ -86,9 +122,9 @@ export async function gasArsipUpload({ filename, mimeType, dataBase64, title }) 
       body: JSON.stringify({
         action: 'direct',
         file: dataBase64,
-        filename,
-        mimeType: mimeType || 'application/octet-stream',
-        title: String(title || filename).trim(),
+        filename: norm.filename,
+        mimeType: norm.mimeType,
+        title: String(title || norm.filename).trim(),
         group: true,
       }),
       signal: ctrl.signal,

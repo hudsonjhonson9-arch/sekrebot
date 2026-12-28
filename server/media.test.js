@@ -287,6 +287,12 @@ test('gasArsipUpload mengirim action direct + group:true ke Apps Script Arsip Di
     assert.equal(calls[0].body.filename, 'surat.pdf');
     assert.equal(out.fileId, 'DRV_PDF_1');
     assert.equal(out.url, 'https://drive.google.com/file/d/DRV_PDF_1/view');
+
+    // WhatsApp WebP yang dinamai .jpeg otomatis disesuaikan ke .webp agar cocok magic bytes
+    const webpB64 = Buffer.from([0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]).toString('base64');
+    await gasArsipUpload({ filename: 'WhatsApp Image.jpeg', mimeType: 'image/jpeg', dataBase64: webpB64 });
+    assert.equal(calls[1].body.filename, 'WhatsApp Image.webp');
+    assert.equal(calls[1].body.mimeType, 'image/webp');
   } finally {
     if (saved === undefined) delete process.env.ARSIP_GAS_WEBAPP_URL;
     else process.env.ARSIP_GAS_WEBAPP_URL = saved;
