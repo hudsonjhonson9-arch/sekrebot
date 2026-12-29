@@ -525,9 +525,13 @@
         : templateType === 'umum'
           ? '/bast_umum_template.docx'
           : '/bast_template.docx';
-      const tp = await fetch(tplUrl);
+      const tp = await fetch(tplUrl, { cache: 'no-cache' });
       if (!tp.ok) throw new Error(`Template BAST (${tplUrl}) tidak ditemukan (HTTP ${tp.status})`);
       const buf = await tp.arrayBuffer();
+      const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+      if (head.length < 4 || head[0] !== 0x50 || head[1] !== 0x4B) {
+        throw new Error(`Template BAST (${tplUrl}) tidak valid atau bukan file .docx. Muat ulang halaman atau hubungi admin.`);
+      }
       const zip = new w.PizZip(buf);
       const Docx = w.docxtemplater.default || w.docxtemplater;
       const doc = new Docx(zip, { delimiters: { start: '{', end: '}' }, paragraphLoop: true, linebreaks: true });
@@ -593,10 +597,19 @@
         return;
       }
     }
-    const suffix = built.templateType === 'umum' ? 'BMD' : 'Kendaraan';
+    const suffix = built.templateType === 'campuran'
+      ? 'Campuran'
+      : built.templateType === 'umum'
+        ? 'BMD'
+        : 'Kendaraan';
+    const labelJenis = built.templateType === 'campuran'
+      ? 'Campuran'
+      : built.templateType === 'umum'
+        ? 'Peralatan/BMD'
+        : 'Kendaraan';
     const fname = `BAST_${suffix}_` + built.nomor.replace(/[^A-Za-z0-9._-]/g, '_') + '.docx';
     const ok = await renderAndDownloadDocx(built.tags, fname, built.templateType);
-    if (ok && saveArchive) notify('success', 'BAST Diarsipkan & Diunduh', `Nomor ${built.nomor} (${built.templateType === 'umum' ? 'Peralatan/BMD' : 'Kendaraan'}) berhasil dibuat.`);
+    if (ok && saveArchive) notify('success', 'BAST Diarsipkan & Diunduh', `Nomor ${built.nomor} (${labelJenis}) berhasil dibuat.`);
   }
 
   async function redownloadHistory(idx) {

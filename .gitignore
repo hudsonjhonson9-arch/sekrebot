@@ -33,10 +33,16 @@ n8n/backup/
 n8n/export/
 graphify-out/
 *.docx
-# sumber resmi generator SPT/SPPD tetap di-commit agar build bisa diulang
+# sumber resmi generator SPT/SPPD dan BAST tetap di-commit agar build bisa diulang
 !docs/format-spt-sppd-2026.docx
 !/spt_template.docx
 !/sppd_template.docx
+!/bast_template.docx
+!/bast_umum_template.docx
+!/bast_campuran_template.docx
+!/public/bast_template.docx
+!/public/bast_umum_template.docx
+!/public/bast_campuran_template.docx
 aset.db
 *.db
 temp_qr*/
