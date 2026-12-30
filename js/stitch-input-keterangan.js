@@ -11,16 +11,47 @@
   ]);
   const APPROVER_JABATAN_RE = /\b(kepala\s*(badan|bapperida|bidang)|sekretaris|kabid|ka\.?\s*bid|kasubag\s*umum|kasubbag\s*umum|kepala\s*sub\s*bagian\s*umum)\b/i;
 
+  function getLoadedPerms() {
+    try {
+      const u = w.StitchApp?.state?.user || w.state?.currentUser || null;
+      if (Array.isArray(u?.role_permissions)) return u.role_permissions;
+      const raw = localStorage.getItem('MY_PERMS') || localStorage.getItem('MY_PERMISSIONS') || '';
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function hasAnyPermMatch(perms, list) {
+    if (!Array.isArray(perms) || !perms.length) return false;
+    if (perms.includes('*')) return true;
+    return list.some((req) => {
+      if (perms.includes(req)) return true;
+      const mod = String(req).split('.')[0];
+      return Boolean(mod && perms.includes(`${mod}.*`));
+    });
+  }
+
   function isAdminOrApprover() {
     try {
-      const role = String(localStorage.getItem('MY_ROLE') || '').toUpperCase().trim();
+      const role = String(localStorage.getItem('MY_ROLE') || localStorage.getItem('_sess_role') || '').toUpperCase().trim().replace(/\s+/g, '_');
+      if (role === 'SUPERADMIN' || role === 'SUPER_ADMIN') return true;
+      const perms = getLoadedPerms();
+      if (Array.isArray(perms) && perms.length > 0) {
+        return hasAnyPermMatch(perms, ['admin.izin', 'keterangan.approve', 'izin.approve', 'admin.keterangan']);
+      }
       if (APPROVER_ROLES.has(role)) return true;
-      const perms = JSON.parse(localStorage.getItem('MY_PERMISSIONS') || '[]');
-      if (Array.isArray(perms) && (perms.includes('izin.approve') || perms.includes('admin.keterangan') || perms.includes('admin.all') || perms.includes('*'))) return true;
       const jab = String(localStorage.getItem('MY_JABATAN') || '').trim();
       if (APPROVER_JABATAN_RE.test(jab)) return true;
     } catch (_) {}
     return false;
+  }
+
+  function syncInputKeteranganUI() {
+    const btn = d.getElementById('btnRekapInputKeterangan');
+    if (btn) btn.classList.toggle('hidden', !isAdminOrApprover());
   }
 
   function todayWitaIso(offsetDays = 0) {
@@ -344,11 +375,9 @@
   }
 
   w.openAdminInputKeteranganModal = openAdminInputKeteranganModal;
-  w.StitchIzinHelper = { openAdminInputKeteranganModal, isAdminOrApprover };
+  w.StitchIzinHelper = { openAdminInputKeteranganModal, isAdminOrApprover, syncInputKeteranganUI };
 
-  // Otomatis tampilkan tombol Input Keterangan di halaman Rekap khusus untuk Admin/Pimpinan
-  d.addEventListener('DOMContentLoaded', () => {
-    const btn = d.getElementById('btnRekapInputKeterangan');
-    if (btn && isAdminOrApprover()) btn.classList.remove('hidden');
-  });
+  // Otomatis tampilkan/sembunyikan tombol Input Keterangan sesuai hak akses role
+  d.addEventListener('DOMContentLoaded', syncInputKeteranganUI);
+  w.addEventListener('stitch:perms-updated', syncInputKeteranganUI);
 })(window, document);

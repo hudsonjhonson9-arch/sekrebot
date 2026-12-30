@@ -345,3 +345,23 @@ test('edit: tanpa ID_Log dan tidak ada log yang cocok -> 404', async () => {
   assert.equal(r.status, 404);
   assert.equal(r.body.message, 'Log tidak ditemukan.');
 });
+
+test('role permission admin.tambah_log / presensi.manual_entry mengizinkan /add & /edit meski is_admin=false', async () => {
+  for (const perm of ['admin.tambah_log', 'presensi.manual_entry']) {
+    resetUpsert();
+    const h = harness({ session: { ...ADMIN, role: 'USER', is_admin: false, role_permissions: [perm] } });
+    const rAdd = await post(h, '/api/log/add', BODY);
+    assert.equal(rAdd.status, 200, `${perm} harus mengizinkan POST /api/log/add`);
+    const rEdit = await post(h, '/api/log/edit', { ...BODY, ID_Log: '10355' });
+    assert.equal(rEdit.status, 200, `${perm} harus mengizinkan POST /api/log/edit`);
+  }
+});
+
+test('role dengan daftar permissions eksplisit tanpa admin.tambah_log/presensi.manual_entry ditolak 403 meski is_admin=true', async () => {
+  resetUpsert();
+  const h = harness({ session: { ...ADMIN, role: 'KABID', is_admin: true, role_permissions: ['admin.rekap', 'admin.izin'] } });
+  const rAdd = await post(h, '/api/log/add', BODY);
+  assert.equal(rAdd.status, 403);
+  const rEdit = await post(h, '/api/log/edit', { ...BODY, ID_Log: '10355' });
+  assert.equal(rEdit.status, 403);
+});

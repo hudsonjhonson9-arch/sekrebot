@@ -52,7 +52,7 @@
     let json = null;
     try { json = await res.json(); } catch (_) { /* body bukan JSON */ }
     if (res.status === 401) throw new Error('Sesi berakhir. Silakan login ulang.');
-    if (res.status === 403) throw new Error('Akses ditolak: fitur ini hanya untuk Administrator.');
+    if (res.status === 403) throw new Error((json && json.message) || 'Akses ditolak: Anda tidak memiliki izin untuk tindakan ini.');
     if (!res.ok || !json || json.ok === false) {
       throw new Error((json && json.message) || ('HTTP ' + res.status));
     }
@@ -140,10 +140,11 @@
       : '<span class="text-slate-400 text-[11px]">Tanpa lampiran</span>';
     const badge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 whitespace-nowrap ${KET_BADGE[k.status] || KET_BADGE.PENDING}">${esc(k.status)}</span>`;
 
+    const bidangMeta = k.bidang ? ` • ${esc(k.bidang)}` : '';
     if (!isWide) {
       return `<tr><td colspan="6" class="py-2 px-0"><div class="w-full max-w-full overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700 p-3 flex flex-col gap-2">
         <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0 flex-1"><p class="font-bold text-sm truncate">${esc(k.nama)}</p><p class="text-[10px] text-slate-400 font-mono truncate">${esc(k.nip)}</p></div>
+          <div class="min-w-0 flex-1"><p class="font-bold text-sm truncate">${esc(k.nama)}</p><p class="text-[10px] text-slate-400 font-mono truncate">${esc(k.nip)}${bidangMeta}</p></div>
           ${badge}
         </div>
         <div class="text-[11px] break-words"><span class="font-bold text-blue-600">${esc(String(k.jenis || '').toUpperCase())}</span> • <span class="font-mono">${rentang}</span></div>
@@ -152,7 +153,7 @@
       </div></td></tr>`;
     }
     return `<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors border-b border-slate-100">
-      <td class="p-3"><p class="font-bold">${esc(k.nama)}</p><p class="text-[10px] text-slate-400 font-mono">${esc(k.nip)}</p></td>
+      <td class="p-3"><p class="font-bold">${esc(k.nama)}</p><p class="text-[10px] text-slate-400 font-mono">${esc(k.nip)}${bidangMeta}</p></td>
       <td class="p-3 font-bold text-blue-600">${esc(String(k.jenis || '').toUpperCase())}</td>
       <td class="p-3 font-mono text-[11px]">${rentang}</td>
       <td class="p-3 max-w-xs"><p class="truncate" title="${esc(k.keterangan || '')}">${esc(k.keterangan || '-')}</p>${bukti}</td>
@@ -183,7 +184,7 @@
   }
 
   /* ── data & aksi ──────────────────────────────────────────────────── */
-  const cache = { ket: null, mon: null };
+  const cache = { ket: null, mon: null, ketScope: '', ketScopeBidang: '' };
   const ketState = { page: 1, pageSize: 15, sortKey: '', sortDir: 'asc', status: '', q: '' };
 
   function syncTableHead(tbody, isWide) {
@@ -199,7 +200,7 @@
     let list = raw.filter((k) => {
       if (st && k.status !== st) return false;
       if (q) {
-        const hay = [k.nama, k.nip, k.jenis, k.tgl_mulai, k.tgl_selesai, k.tanggal, k.keterangan, k.status]
+        const hay = [k.nama, k.nip, k.bidang, k.jenis, k.tgl_mulai, k.tgl_selesai, k.tanggal, k.keterangan, k.status]
           .filter(Boolean).join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
@@ -264,7 +265,12 @@
     syncKetSortIndicators();
     const allItems = cache.ket;
     const pill = el('adminPendingCount');
-    if (pill) pill.textContent = `Semua (${allItems.length}) • Pending (${allItems.filter((k) => k.status === STATUS.PENDING).length})`;
+    if (pill) {
+      const scopePrefix = cache.ketScope === 'bidang'
+        ? (cache.ketScopeBidang ? `Bidang ${cache.ketScopeBidang} • ` : 'Cakupan Bidang (Belum Diatur) • ')
+        : '';
+      pill.textContent = `${scopePrefix}Semua (${allItems.length}) • Pending (${allItems.filter((k) => k.status === STATUS.PENDING).length})`;
+    }
     const items = getFilteredSortedKet();
     const total = items.length;
     const totalPages = Math.max(1, Math.ceil(total / ketState.pageSize));
@@ -274,7 +280,12 @@
     const pageItems = items.slice(startIdx, startIdx + ketState.pageSize);
     renderKetPagination(total, totalPages, startIdx, Math.min(total, startIdx + ketState.pageSize));
     if (!pageItems.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-400">Tidak ada pengajuan keterangan yang sesuai.</td></tr>';
+      const emptyMsg = cache.ketScope === 'bidang' && !cache.ketScopeBidang
+        ? 'Bidang akun Anda belum diatur di master pegawai. Hubungi admin untuk menetapkan bidang terlebih dahulu.'
+        : cache.ketScope === 'bidang'
+          ? `Tidak ada pengajuan keterangan untuk pegawai Bidang ${esc(cache.ketScopeBidang)}.`
+          : 'Tidak ada pengajuan keterangan yang sesuai.';
+      tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">${emptyMsg}</td></tr>`;
       return;
     }
     tbody.innerHTML = pageItems.map((k) => ketRow(k, isWide)).join('');
@@ -329,6 +340,8 @@
   async function loadKeterangan() {
     try {
       const json = await api('/keterangan');
+      cache.ketScope = String(json.scope || '');
+      cache.ketScopeBidang = String(json.scope_bidang || '');
       cache.ket = (json.data || []).map((k) => Object.assign({}, k, { status: normStatus(k.status) }));
       renderKeterangan();
     } catch (err) { showError('adminKeteranganTableBody', err); }

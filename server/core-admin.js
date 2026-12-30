@@ -15,7 +15,7 @@ const bool = (v) => v === true || v === 'true' || v === 1 || v === '1';
 // macam pemanggil.
 const requireMedia = (req, res) => {
   if (MEDIA.has(String(req.user?.role || '').toUpperCase())) return false;
-  if (hasAnyPerm(req.user, ['admin.users', 'admin.geofence', 'admin.jam_libur', 'admin.instansi', 'admin.opd_bidang', 'admin.monitoring', 'admin.izin', 'admin.rekap'])) return false;
+  if (hasAnyPerm(req.user, ['admin.users', 'admin.geofence', 'admin.jam_libur', 'admin.instansi', 'admin.opd_bidang', 'admin.monitoring', 'admin.izin', 'admin.rekap', 'admin.tambah_log', 'presensi.manual_entry'])) return false;
   res.status(403).json({ ok: false, message: 'Forbidden' });
   return true;
 };

@@ -4,6 +4,13 @@ import path from 'path';
 import { query as defaultQuery } from './db.js';
 import { gasUpsert } from './gas.js';
 import { MEDIA_ROLES, hasAnyPerm } from './auth.js';
+import {
+  normalizeBidang,
+  sameBidang,
+  resolveIzinApproverScope,
+  canCreateKeterangan,
+  canViewKeterangan,
+} from './izin-scope.js';
 import { formatAbsenMessage } from './absen.js';
 import { analisisRiwayatLokasi } from './absen-validate.js';
 import { mountStitchRekapRoutes } from './stitch-api-rekap.js';
@@ -22,7 +29,7 @@ export function createStitchApiRouter(deps = {}) {
   // req.user diisi requireRole di index.js. Admin = role MEDIA_ROLES atau is_admin.
   const requireAdmin = (req, res, next) => {
     const role = String(req.user?.role || '').toUpperCase();
-    if (MEDIA_ROLES.has(role) || req.user?.is_admin || hasAnyPerm(req.user, ['admin.izin', 'keterangan.approve', 'admin.monitoring', 'admin.geofence', 'admin.jam_libur', 'admin.users'])) return next();
+    if (MEDIA_ROLES.has(role) || req.user?.is_admin || hasAnyPerm(req.user, ['admin.izin', 'keterangan.approve', 'admin.monitoring', 'admin.geofence', 'admin.jam_libur', 'admin.users', 'admin.rekap', 'admin.tambah_log', 'presensi.manual_entry'])) return next();
     return res.status(403).json({ ok: false, message: 'Forbidden' });
   };
   // Non-admin hanya boleh bertindak atas NIP miliknya sendiri.
@@ -644,36 +651,12 @@ export function createStitchApiRouter(deps = {}) {
     }
   });
 
-  const IZIN_APPROVER_ROLES = new Set([
-    'ADMIN', 'SUPERADMIN', 'SUPER_ADMIN', 'DEVELOPER',
-    'PIMPINAN', 'KABAN', 'KEPALA', 'SEKRETARIS', 'KABID', 'KASUBAG', 'KASUBBAG',
-  ]);
-  const IZIN_APPROVER_JABATAN_RE = /\b(kepala\s*(badan|bapperida|bidang)|sekretaris|kabid|ka\.?\s*bid|kasubag\s*umum|kasubbag\s*umum|kepala\s*sub\s*bagian\s*umum)\b/i;
-
-  async function canApproveIzin(req) {
-    const u = req?.user;
-    if (!u) return false;
-    const role = String(u.role || '').toUpperCase().trim();
-    if (MEDIA_ROLES.has(role) || u.is_admin || IZIN_APPROVER_ROLES.has(role)) return true;
-    const perms = Array.isArray(u.permissions) ? u.permissions : [];
-    if (perms.includes('izin.approve') || perms.includes('admin.keterangan') || perms.includes('admin.all') || perms.includes('*')) return true;
-    if (IZIN_APPROVER_JABATAN_RE.test(String(u.jabatan || ''))) return true;
-    // Lookup Jabatan dari DB jika token JWT belum memuat jabatan
-    try {
-      const nip = String(u.nip || '').trim();
-      const uid = String(u.id || '').trim();
-      if (!nip && !uid) return false;
-      const r = await query(
-        `SELECT "Jabatan" AS jabatan FROM user_list WHERE ($1 <> '' AND "NIP" = $1) OR ($2 <> '' AND id::text = $2) LIMIT 1`,
-        [nip, uid]
-      );
-      if (IZIN_APPROVER_JABATAN_RE.test(String(r?.rows?.[0]?.jabatan || ''))) return true;
-    } catch (_) {}
-    return false;
-  }
-
   async function requireIzinApprover(req, res, next) {
-    if (await canApproveIzin(req)) return next();
+    const access = await resolveIzinApproverScope(req, query);
+    if (access.allowed) {
+      req.izinAccess = access;
+      return next();
+    }
     return res.status(403).json({
       ok: false,
       message: 'Konfirmasi izin hanya dapat dilakukan oleh Kepala, Sekretaris, KABID, Kasubag Umum, atau Admin.',
@@ -689,24 +672,69 @@ export function createStitchApiRouter(deps = {}) {
   // 6. KETERANGAN / IZIN / CUTI / SAKIT (Connected to table ket_temp)
   router.get('/keterangan', async (req, res) => {
     try {
-      const isApprover = await canApproveIzin(req);
-      const nip = isApprover
-        ? (req.query.nip ? String(req.query.nip).trim() : null)
-        : String(req.user?.nip || '');
-      let sql = `
-        SELECT "ID_Ket" AS id_ket, "ID_Pegawai" AS id_pegawai, "Nama" AS nama, "NIP" AS nip,
-               "Tanggal" AS tanggal, "Jam" AS jam, "Jenis Absen" AS jenis, "Status" AS status,
-               "Ket" AS keterangan, "tgl_mulai", "tgl_selesai", "drive_link", instansi_id
-        FROM ket_temp
-      `;
-      const params = [];
-      if (nip) {
-        sql += ` WHERE "NIP" = $1`;
-        params.push(nip);
+      if (!canViewKeterangan(req)) {
+        return res.status(403).json({
+          ok: false,
+          message: 'Role Anda tidak memiliki izin untuk melihat data keterangan/izin.',
+        });
       }
-      sql += ` ORDER BY COALESCE("tgl_mulai", "Tanggal") DESC, "ID_Ket" DESC LIMIT 500`;
+      const access = await resolveIzinApproverScope(req, query);
+      const reqNip = req.query.nip ? String(req.query.nip).trim() : null;
+      const selfNip = String(req.user?.nip || '').trim();
+      const normBidang = normalizeBidang(access.bidang);
+
+      // Fail-closed: KABID tanpa bidang yang diatur tidak bisa melihat daftar pegawai lain
+      if (access.scope === 'bidang' && !normBidang && (!reqNip || reqNip !== selfNip)) {
+        return res.json({ ok: true, data: [], scope: 'bidang', scope_bidang: '' });
+      }
+
+      let sql = `
+        SELECT k."ID_Ket" AS id_ket, k."ID_Pegawai" AS id_pegawai, k."Nama" AS nama, k."NIP" AS nip,
+               k."Tanggal" AS tanggal, k."Jam" AS jam, k."Jenis Absen" AS jenis, k."Status" AS status,
+               k."Ket" AS keterangan, k."tgl_mulai", k."tgl_selesai", k."drive_link", k.instansi_id,
+               COALESCE(u.bidang, '') AS bidang
+        FROM ket_temp k
+        LEFT JOIN user_list u
+          ON (COALESCE(k."NIP", '') <> '' AND u."NIP" = k."NIP")
+          OR (k."ID_Pegawai" IS NOT NULL AND u.id::text = k."ID_Pegawai"::text)
+      `;
+      const conds = [];
+      const params = [];
+
+      if (access.scope === 'self') {
+        params.push(selfNip);
+        conds.push(`k."NIP" = $${params.length}`);
+      } else if (access.scope === 'bidang') {
+        if (reqNip && reqNip === selfNip) {
+          params.push(selfNip);
+          conds.push(`k."NIP" = $${params.length}`);
+        } else {
+          if (reqNip) {
+            params.push(reqNip);
+            conds.push(`k."NIP" = $${params.length}`);
+          }
+          params.push(normBidang);
+          conds.push(`LOWER(REGEXP_REPLACE(TRIM(COALESCE(u.bidang, '')), '\\s+', ' ', 'g')) = $${params.length}`);
+          const userInst = String(req.user?.instansi_id || '').trim();
+          if (userInst && userInst.toLowerCase() !== 'all') {
+            params.push(userInst);
+            conds.push(`(k.instansi_id IS NULL OR k.instansi_id = '' OR k.instansi_id = $${params.length})`);
+          }
+        }
+      } else if (reqNip) {
+        params.push(reqNip);
+        conds.push(`k."NIP" = $${params.length}`);
+      }
+
+      if (conds.length) sql += ` WHERE ${conds.join(' AND ')}`;
+      sql += ` ORDER BY COALESCE(k."tgl_mulai", k."Tanggal") DESC, k."ID_Ket" DESC LIMIT 500`;
       const rows = (await query(sql, params)).rows;
-      return res.json({ ok: true, data: rows });
+      return res.json({
+        ok: true,
+        data: rows,
+        scope: access.scope,
+        scope_bidang: access.scope === 'bidang' ? (access.bidang || '') : '',
+      });
     } catch (err) {
       console.error('[stitch-api] keterangan list error:', err);
       return res.status(500).json({ ok: false, message: 'Gagal memuat daftar izin/cuti: ' + err.message });
@@ -777,12 +805,45 @@ export function createStitchApiRouter(deps = {}) {
       if (!nip) return res.status(400).json({ ok: false, message: 'NIP wajib diisi.' });
       if (!tglMulai) return res.status(400).json({ ok: false, message: 'Tanggal mulai wajib diisi.' });
       if (tglSelesai < tglMulai) return res.status(400).json({ ok: false, message: 'Tanggal selesai tidak boleh sebelum tanggal mulai.' });
-      if (!isSelfOrAdmin(req, nip)) return denySelf(res);
+
+      const isSelfSubmit = String(req.user?.nip || '').trim() === nip;
+      if (isSelfSubmit) {
+        if (!canCreateKeterangan(req)) {
+          return res.status(403).json({
+            ok: false,
+            message: 'Role Anda tidak memiliki izin untuk mengajukan keterangan/izin.',
+          });
+        }
+      } else {
+        const access = await resolveIzinApproverScope(req, query, { skipDbLookup: true });
+        if (!access.allowed) {
+          return res.status(403).json({
+            ok: false,
+            message: 'Role Anda tidak memiliki izin untuk menginput keterangan pegawai lain.',
+          });
+        }
+        req._izinPostAccess = access;
+      }
 
       // Lookup user
-      const userRes = await query('SELECT id, username, "NIP", "Jabatan", instansi_id FROM user_list WHERE "NIP" = $1 LIMIT 1', [nip]);
+      const userRes = await query('SELECT id, username, "NIP", "Jabatan", bidang, instansi_id FROM user_list WHERE "NIP" = $1 LIMIT 1', [nip]);
       if (!userRes.rows.length) return res.status(404).json({ ok: false, message: 'Pegawai tidak ditemukan.' });
       const u = userRes.rows[0];
+
+      if (!isSelfSubmit && req._izinPostAccess?.scope === 'bidang') {
+        if (!normalizeBidang(req._izinPostAccess.bidang)) {
+          return res.status(403).json({
+            ok: false,
+            message: 'Bidang Anda belum diatur di master pegawai. Hubungi admin untuk menetapkan bidang terlebih dahulu.',
+          });
+        }
+        if (!sameBidang(req._izinPostAccess.bidang, u.bidang)) {
+          return res.status(403).json({
+            ok: false,
+            message: 'KABID hanya dapat menginput keterangan pegawai di bidangnya sendiri.',
+          });
+        }
+      }
 
       // 1. Idempotency by client request_id (mencegah dobel submit karena retry jaringan / klik ganda)
       const rawReqId = String(b.request_id || '').trim();
@@ -977,6 +1038,7 @@ export function createStitchApiRouter(deps = {}) {
           ket: keterangan,
           tglRange,
           durasi,
+          bidang: u.bidang || '',
           instansi_id: u.instansi_id || 'bapperida',
         }).catch((e) => console.warn('[stitch-api] notif admin in-app dilewati:', e?.message || e));
       }
@@ -1021,6 +1083,35 @@ export function createStitchApiRouter(deps = {}) {
       const status = (rawAct === 'REJECT' || rawAct === 'REJECTED' || rawAct === 'DITOLAK') ? 'DITOLAK' : 'DISETUJUI';
       if (!idKet) return res.status(400).json({ ok: false, message: 'ID_Ket wajib disertakan.' });
 
+      const targetRes = await query(
+        `SELECT k.*, COALESCE(u.bidang, '') AS emp_bidang
+         FROM ket_temp k
+         LEFT JOIN user_list u
+           ON (COALESCE(k."NIP", '') <> '' AND u."NIP" = k."NIP")
+           OR (k."ID_Pegawai" IS NOT NULL AND u.id::text = k."ID_Pegawai"::text)
+         WHERE k."ID_Ket" = $1
+         LIMIT 1`,
+        [idKet]
+      );
+      const targetRow = targetRes?.rows?.[0];
+      if (!targetRow) return res.status(404).json({ ok: false, message: 'Data pengajuan tidak ditemukan.' });
+
+      const access = req.izinAccess || (await resolveIzinApproverScope(req, query));
+      if (access.scope === 'bidang') {
+        if (!normalizeBidang(access.bidang)) {
+          return res.status(403).json({
+            ok: false,
+            message: 'Bidang Anda belum diatur di master pegawai. Hubungi admin untuk menetapkan bidang terlebih dahulu.',
+          });
+        }
+        if (!sameBidang(access.bidang, targetRow.emp_bidang)) {
+          return res.status(403).json({
+            ok: false,
+            message: 'KABID hanya dapat mengonfirmasi izin pegawai di bidangnya sendiri.',
+          });
+        }
+      }
+
       const upd = await query(`UPDATE ket_temp SET "Status" = $1 WHERE "ID_Ket" = $2 RETURNING *`, [status, idKet]);
       const row = upd?.rows?.[0];
       if (!row) return res.status(404).json({ ok: false, message: 'Data pengajuan tidak ditemukan.' });
@@ -1041,6 +1132,7 @@ export function createStitchApiRouter(deps = {}) {
           status,
           nama: row.Nama || '-',
           nip: row.NIP || '',
+          bidang: targetRow.emp_bidang || '',
           instansi_id: row.instansi_id || 'bapperida',
         });
       }

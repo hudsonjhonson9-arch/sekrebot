@@ -564,10 +564,13 @@ test('POST /absen memvalidasi hari aktif lokasi dan radius ketat tanpa buffer ak
   assert.equal(rRad.body.kode_tolak, 'LOKASI_TIDAK_VALID');
 });
 
-test('POST /keterangan/approve mengizinkan Kepala, Sekretaris, KABID, dan Kasubag Umum', async () => {
+test('POST /keterangan/approve mengizinkan Kepala, Sekretaris, KABID (satu bidang), dan Kasubag Umum', async () => {
   for (const jab of ['Kepala BAPPERIDA', 'Sekretaris', 'Kepala Bidang PPE', 'Kasubag Umum dan Kepegawaian']) {
     const q = async (sql) => {
-      if (/SELECT "Jabatan"/i.test(sql)) return { rows: [{ jabatan: jab }] };
+      if (/SELECT "Jabatan"/i.test(sql)) return { rows: [{ jabatan: jab, bidang: 'Bidang PPE' }] };
+      if (/SELECT k\.\*, COALESCE\(u\.bidang/i.test(sql)) {
+        return { rows: [{ ID_Ket: 'K99', ID_Pegawai: 9, Nama: 'Budi', NIP: USER.nip, 'Jenis Absen': 'IZIN', tgl_mulai: '2026-12-24', tgl_selesai: '2026-12-24', instansi_id: 'bapperida', emp_bidang: 'Bidang PPE' }] };
+      }
       if (/UPDATE ket_temp/i.test(sql)) return { rows: [{ ID_Ket: 'K99', ID_Pegawai: 9, Nama: 'Budi', NIP: USER.nip, 'Jenis Absen': 'IZIN', tgl_mulai: '2026-12-24', tgl_selesai: '2026-12-24', instansi_id: 'bapperida' }] };
       return { rows: [] };
     };
@@ -575,6 +578,105 @@ test('POST /keterangan/approve mengizinkan Kepala, Sekretaris, KABID, dan Kasuba
     assert.equal(r.status, 200, `${jab} harus diizinkan konfirmasi izin`);
     assert.equal(r.body.ok, true);
   }
+});
+
+test('KABID (termasuk is_admin=true) hanya melihat dan mengonfirmasi izin pegawai di bidangnya sendiri', async () => {
+  const KABID_PPE = { id: '21', nip: '198101011981011001', role: 'KABID', instansi_id: 'bapperida', is_admin: true, bidang: 'Bidang PPE' };
+
+  // 1. GET /keterangan memfilter SQL ke bidang KABID
+  let seenSql = '';
+  let seenParams = [];
+  const qList = async (sql, params) => {
+    seenSql = sql;
+    seenParams = params || [];
+    return { rows: [{ id_ket: 'K1', nama: 'Staf PPE', nip: '1991', bidang: 'Bidang PPE', status: 'PENDING' }] };
+  };
+  const rList = await call(app(KABID_PPE, qList), 'GET', '/api/stitch/keterangan');
+  assert.equal(rList.status, 200);
+  assert.equal(rList.body.scope, 'bidang');
+  assert.equal(rList.body.scope_bidang, 'Bidang PPE');
+  assert.match(seenSql, /LEFT JOIN user_list u/i);
+  assert.ok(seenParams.includes('bidang ppe'), 'Query GET /keterangan KABID wajib menyertakan filter bidang');
+
+  // 2. POST /keterangan/approve menolak pegawai dari bidang lain (403)
+  let updated = false;
+  const qOtherBidang = async (sql) => {
+    if (/SELECT k\.\*, COALESCE\(u\.bidang/i.test(sql)) {
+      return { rows: [{ ID_Ket: 'K_EKONOMI', ID_Pegawai: 30, Nama: 'Staf Ekonomi', NIP: '1992', 'Jenis Absen': 'IZIN', instansi_id: 'bapperida', emp_bidang: 'Bidang Ekonomi' }] };
+    }
+    if (/UPDATE ket_temp/i.test(sql)) updated = true;
+    return { rows: [] };
+  };
+  const rDeny = await call(app(KABID_PPE, qOtherBidang), 'POST', '/api/stitch/keterangan/approve', { id_ket: 'K_EKONOMI', status: 'DISETUJUI' });
+  assert.equal(rDeny.status, 403);
+  assert.equal(updated, false, 'UPDATE tidak boleh dijalankan untuk pegawai bidang lain');
+  assert.match(rDeny.body.message, /bidangnya sendiri/i);
+
+  // 3. POST /keterangan/approve mengizinkan pegawai di bidang sama (case/whitespace insensitive)
+  const qSameBidang = async (sql) => {
+    if (/SELECT k\.\*, COALESCE\(u\.bidang/i.test(sql)) {
+      return { rows: [{ ID_Ket: 'K_PPE', ID_Pegawai: 31, Nama: 'Staf PPE', NIP: '1993', 'Jenis Absen': 'IZIN', tgl_mulai: '2026-12-30', tgl_selesai: '2026-12-30', instansi_id: 'bapperida', emp_bidang: '  bidang   ppe ' }] };
+    }
+    if (/UPDATE ket_temp/i.test(sql)) {
+      return { rows: [{ ID_Ket: 'K_PPE', ID_Pegawai: 31, Nama: 'Staf PPE', NIP: '1993', 'Jenis Absen': 'IZIN', tgl_mulai: '2026-12-30', tgl_selesai: '2026-12-30', instansi_id: 'bapperida' }] };
+    }
+    return { rows: [] };
+  };
+  const rAllow = await call(app(KABID_PPE, qSameBidang), 'POST', '/api/stitch/keterangan/approve', { id_ket: 'K_PPE', status: 'DISETUJUI' });
+  assert.equal(rAllow.status, 200);
+  assert.equal(rAllow.body.ok, true);
+
+  // 4. KABID tanpa bidang yang diatur fail-closed pada GET & POST approve
+  const KABID_KOSONG = { id: '22', nip: '198201011982011001', role: 'KABID', instansi_id: 'bapperida', is_admin: true, bidang: '' };
+  const qEmpty = async (sql) => {
+    if (/SELECT "Jabatan"/i.test(sql)) return { rows: [{ jabatan: 'Kepala Bidang', bidang: '' }] };
+    if (/SELECT k\.\*, COALESCE\(u\.bidang/i.test(sql)) return { rows: [{ ID_Ket: 'K_PPE', emp_bidang: 'Bidang PPE' }] };
+    return { rows: [] };
+  };
+  const rEmptyList = await call(app(KABID_KOSONG, qEmpty), 'GET', '/api/stitch/keterangan');
+  assert.equal(rEmptyList.status, 200);
+  assert.deepEqual(rEmptyList.body.data, []);
+  const rEmptyApprove = await call(app(KABID_KOSONG, qEmpty), 'POST', '/api/stitch/keterangan/approve', { id_ket: 'K_PPE', status: 'DISETUJUI' });
+  assert.equal(rEmptyApprove.status, 403);
+});
+
+test('perubahan matriks permissions role langsung membatasi konfirmasi & pengajuan keterangan', async () => {
+  // 1. KABID yang dicabut izin admin.izin & keterangan.approve ditolak 403 saat approve & hanya melihat izin sendiri di GET
+  const KABID_NO_IZIN = {
+    id: '23', nip: '198301011983011001', role: 'KABID', instansi_id: 'bapperida',
+    is_admin: true, bidang: 'Bidang PPE', permissions: ['admin.monitoring', 'keterangan.view'],
+  };
+  const qNoApprove = async (sql) => {
+    if (/SELECT k\.\*, COALESCE\(u\.bidang/i.test(sql)) {
+      return { rows: [{ ID_Ket: 'K_PPE', emp_bidang: 'Bidang PPE' }] };
+    }
+    return { rows: [] };
+  };
+  const rNoApp = await call(app(KABID_NO_IZIN, qNoApprove), 'POST', '/api/stitch/keterangan/approve', { id_ket: 'K_PPE', status: 'DISETUJUI' });
+  assert.equal(rNoApp.status, 403);
+
+  const rListSelf = await call(app(KABID_NO_IZIN, qNoApprove), 'GET', '/api/stitch/keterangan');
+  assert.equal(rListSelf.status, 200);
+  assert.equal(rListSelf.body.scope, 'self');
+
+  // 2. Pegawai yang dicabut izin keterangan.create ditolak 403 saat mengajukan izin sendiri
+  const USER_NO_CREATE = {
+    id: '24', nip: '198401011984011001', role: 'USER', instansi_id: 'bapperida',
+    is_admin: false, permissions: ['presensi.view_own', 'presensi.record', 'keterangan.view'],
+  };
+  const rNoCreate = await call(app(USER_NO_CREATE, qNoApprove), 'POST', '/api/stitch/keterangan', {
+    nip: USER_NO_CREATE.nip, jenis: 'IZIN', tgl_mulai: '2026-12-30', tgl_selesai: '2026-12-30', keterangan: 'Urusan',
+  });
+  assert.equal(rNoCreate.status, 403);
+  assert.match(rNoCreate.body.message, /tidak memiliki izin/i);
+
+  // 3. Pegawai yang dicabut semua izin keterangan.* ditolak 403 saat GET /keterangan
+  const USER_NO_VIEW = {
+    id: '25', nip: '198501011985011001', role: 'USER', instansi_id: 'bapperida',
+    is_admin: false, permissions: ['presensi.view_own', 'presensi.record'],
+  };
+  const rNoView = await call(app(USER_NO_VIEW, qNoApprove), 'GET', '/api/stitch/keterangan');
+  assert.equal(rNoView.status, 403);
 });
 
 test('POST /keterangan menolak SAKIT berturut-turut (kemarin & hari ini) tanpa bukti, menerima jika ada bukti', async () => {

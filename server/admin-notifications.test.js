@@ -150,6 +150,58 @@ test('notifyIzinPending: tetap kirim SSE walau INSERT notifications gagal (fail-
   hub.closeAll();
 });
 
+test('notifyIzinPending: KABID hanya menerima notifikasi & SSE untuk pegawai di bidangnya sendiri', async () => {
+  const inserted = [];
+  const query = async (sql, params) => {
+    if (/FROM user_list/i.test(sql)) {
+      return {
+        rows: [
+          { id: '1', nip: '19800101', role: 'ADMIN', is_admin: true, instansi_id: 'bapperida', bidang: 'Sekretariat' },
+          { id: '2', nip: '19810101', role: 'KABID', is_admin: true, instansi_id: 'bapperida', bidang: 'Bidang PPE' },
+          { id: '3', nip: '19820101', role: 'KABID', is_admin: true, instansi_id: 'bapperida', bidang: 'Bidang Ekonomi' },
+        ],
+      };
+    }
+    if (/INSERT INTO notifications/i.test(sql)) {
+      inserted.push(params[0]);
+      return { rows: [{ id: inserted.length, created_at: '2026-12-30T01:00:00Z' }] };
+    }
+    return { rows: [] };
+  };
+
+  const hub = createAdminNotificationHub({ query, heartbeatMs: 0 });
+  const reqAdm = createMockReq({ id: '1', nip: '19800101', role: 'ADMIN', instansi_id: 'bapperida', bidang: 'Sekretariat' });
+  const resAdm = createMockSseRes();
+  hub.subscribe(reqAdm, resAdm);
+
+  const reqKabidPpe = createMockReq({ id: '2', nip: '19810101', role: 'KABID', is_admin: true, instansi_id: 'bapperida', bidang: 'Bidang PPE' });
+  const resKabidPpe = createMockSseRes();
+  hub.subscribe(reqKabidPpe, resKabidPpe);
+
+  const reqKabidEko = createMockReq({ id: '3', nip: '19820101', role: 'KABID', is_admin: true, instansi_id: 'bapperida', bidang: 'Bidang Ekonomi' });
+  const resKabidEko = createMockSseRes();
+  hub.subscribe(reqKabidEko, resKabidEko);
+
+  const out = await hub.notifyIzinPending({
+    idKet: 'IZN_PPE_1',
+    nama: 'Staf PPE',
+    nip: '19950101',
+    bidang: 'Bidang PPE',
+    ket: 'Izin keluarga',
+    tglRange: '2026-12-30',
+    durasi: 1,
+    instansi_id: 'bapperida',
+  });
+
+  assert.deepEqual(out.recipients, ['19800101', '19810101'], 'KABID Ekonomi tidak boleh menerima notifikasi izin Bidang PPE');
+  assert.deepEqual(inserted, ['19800101', '19810101']);
+  assert.equal(out.delivered, 2);
+  assert.ok(resAdm.chunks.some((c) => c.includes('IZN_PPE_1')));
+  assert.ok(resKabidPpe.chunks.some((c) => c.includes('IZN_PPE_1')));
+  assert.equal(resKabidEko.chunks.filter((c) => c.includes('IZN_PPE_1')).length, 0);
+  hub.closeAll();
+});
+
 test('bearerToken menerima ?token= untuk GET /notifications/stream dan menolak POST/token tidak valid', () => {
   const validSession = 'a'.repeat(192);
   assert.equal(

@@ -355,6 +355,15 @@ test('hasPermission memverifikasi wildcard dan module-level permissions', () => 
   assert.equal(hasPermission(null, 'presensi.record'), false);
 });
 
+test('GET /api/admin/roles/permissions-list menyertakan izin admin.tambah_log untuk Tambah & Edit Log', async () => {
+  const h = setupHarness({ session: ADMIN });
+  const res = await requestApi(h.app, 'GET', '/api/admin/roles/permissions-list');
+  assert.equal(res.status, 200);
+  const allPerms = (res.body.data || []).flatMap((g) => (g.permissions || []).map((p) => p.id));
+  assert.ok(allPerms.includes('admin.tambah_log'), 'PERMISSIONS_CATALOG harus memuat admin.tambah_log');
+  assert.ok(allPerms.includes('presensi.manual_entry'), 'PERMISSIONS_CATALOG harus memuat presensi.manual_entry');
+});
+
 test('requirePermission mengizinkan user dengan permission yang sesuai dan menolak yang tidak', async () => {
   const app = express();
   const mockQuery = async (text, params) => {

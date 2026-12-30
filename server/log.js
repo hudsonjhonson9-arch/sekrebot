@@ -72,6 +72,14 @@ const UPDATE_BY_KEYS_INSTANSI = `
 export function createLogRouter({ query }) {
   const router = express.Router();
 
+  function canWriteManualLog(user) {
+    if (!user) return false;
+    if (hasAnyPerm(user, ['admin.tambah_log', 'presensi.manual_entry'])) return true;
+    const perms = user.permissions;
+    if (Array.isArray(perms) && perms.length > 0) return false;
+    return user.is_admin === true;
+  }
+
   const MASUK_GROUP = ['MASUK', 'DI LUAR JAM MASUK'];
   const PULANG_GROUP = ['PULANG', 'DI LUAR JAM PULANG'];
 
@@ -127,7 +135,8 @@ export function createLogRouter({ query }) {
     try {
       const q = req.query || {};
       let params = []; const where = [];
-      const media = MEDIA_ROLES.has(String(req.user?.role || '').toUpperCase()) || hasAnyPerm(req.user, ['presensi.view_all', 'admin.monitoring', 'admin.rekap']);
+      const media = MEDIA_ROLES.has(String(req.user?.role || '').toUpperCase())
+        || hasAnyPerm(req.user, ['presensi.view_all', 'admin.monitoring', 'admin.rekap', 'admin.tambah_log', 'presensi.manual_entry']);
       if (media) {
         const subject = String(q.user_id || q.id || '').trim();
         if (subject) { params.push(subject); where.push(`"ID"::text=$${params.length}`); }
@@ -148,9 +157,8 @@ export function createLogRouter({ query }) {
 
   router.post('/add', async (req, res) => {
     try {
-      // Izin tulis = boolean user_list.is_admin (bukan role). Fail-closed.
-      if (req.user?.is_admin !== true) {
-        return res.status(403).json({ ok: false, message: 'Forbidden' });
+      if (!canWriteManualLog(req.user)) {
+        return res.status(403).json({ ok: false, message: 'Akses ditolak: role Anda tidak memiliki izin Tambah & Edit Log Kehadiran.' });
       }
       const v = pickLog(req.body || {});
       if (!v.subjectId || !v.tanggal || !v.jam || !v.jenis) {
@@ -235,9 +243,8 @@ export function createLogRouter({ query }) {
 
   router.post('/edit', async (req, res) => {
     try {
-      // Izin tulis = boolean user_list.is_admin (bukan role). Fail-closed.
-      if (req.user?.is_admin !== true) {
-        return res.status(403).json({ ok: false, message: 'Forbidden' });
+      if (!canWriteManualLog(req.user)) {
+        return res.status(403).json({ ok: false, message: 'Akses ditolak: role Anda tidak memiliki izin Tambah & Edit Log Kehadiran.' });
       }
       const v = pickLog(req.body || {});
       if (!v.tanggal || !v.jam || !v.jenis) {

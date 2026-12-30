@@ -886,7 +886,11 @@
         if (!Array.isArray(perms)) return;
         const role = String(localStorage.getItem('MY_ROLE') || localStorage.getItem('_sess_role') || '').trim().toUpperCase().replace(/\s+/g, '_');
         if (role === 'SUPERADMIN' || perms.includes('*')) return;
-        const hasAny = (list) => list.some((p) => perms.includes(p));
+        const hasAny = (list) => list.some((p) => {
+          if (perms.includes(p)) return true;
+          const mod = String(p || '').split('.')[0];
+          return Boolean(mod && perms.includes(`${mod}.*`));
+        });
         const toggleLink = (href, submenuId, allowed) => {
           const a = sidebarNav.querySelector(`a[href="${href}"]`);
           if (a) a.style.display = allowed ? '' : 'none';
@@ -947,6 +951,7 @@
               if (Array.isArray(p)) {
                 try { localStorage.setItem('MY_PERMS', JSON.stringify(p)); } catch (_) {}
                 applyDesktopNavPerms(p);
+                try { window.dispatchEvent(new CustomEvent('stitch:perms-updated', { detail: p })); } catch (_) {}
               }
             })
             .catch(() => {});

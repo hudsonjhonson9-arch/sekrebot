@@ -483,6 +483,20 @@ export function createApp() {
     dotfiles: 'deny',
   }));
 
+  // PWA Manifest & Service Worker (mode Express standalone tanpa Nginx)
+  const pwaPublicDir = path.resolve(import.meta.dirname, '..', 'public');
+  app.get('/manifest.webmanifest', (_req, res) => {
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(pwaPublicDir, 'manifest.webmanifest'));
+  });
+  app.get('/sw.js', (_req, res) => {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Service-Worker-Allowed', '/');
+    res.sendFile(path.join(pwaPublicDir, 'sw.js'));
+  });
+
   // Layanan berkas statis antarmuka Stitch (index.html, login.html, js, css)
   const publicDir = path.resolve(import.meta.dirname, '..');
   app.use(express.static(publicDir, {

@@ -599,6 +599,7 @@
           localStorage.setItem('MY_NIP', nip);
           if (Array.isArray(data.user.role_permissions)) {
             try { localStorage.setItem('MY_PERMS', JSON.stringify(data.user.role_permissions)); } catch (_) {}
+            try { window.dispatchEvent(new CustomEvent('stitch:perms-updated', { detail: data.user.role_permissions })); } catch (_) {}
           }
 
           // Sinkronkan identitas & cache biometrik ke modul D:\Code\absensi (face.js / absen.js)

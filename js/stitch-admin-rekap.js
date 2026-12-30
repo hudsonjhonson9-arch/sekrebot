@@ -339,7 +339,46 @@
     }
   }
 
+  function canManualLog() {
+    try {
+      const u = w.StitchApp?.state?.user || null;
+      const role = String(u?.role || localStorage.getItem('MY_ROLE') || '').trim().toUpperCase().replace(/\s+/g, '_');
+      if (role === 'SUPERADMIN' || role === 'SUPER_ADMIN') return true;
+      let perms = null;
+      if (Array.isArray(u?.role_permissions)) {
+        perms = u.role_permissions;
+      } else {
+        const raw = localStorage.getItem('MY_PERMS') || localStorage.getItem('MY_PERMISSIONS') || '';
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) perms = parsed;
+          } catch (_) {}
+        }
+      }
+      if (Array.isArray(perms) && perms.length > 0) {
+        return perms.includes('*')
+          || perms.includes('admin.*')
+          || perms.includes('presensi.*')
+          || perms.includes('admin.tambah_log')
+          || perms.includes('presensi.manual_entry');
+      }
+      const isAdminFlag = u?.is_admin === true || localStorage.getItem('IS_ADMIN') === 'true';
+      return role === 'ADMIN' || isAdminFlag;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function syncManualLogAccessUI() {
+    const allowed = canManualLog();
+    d.querySelectorAll('#btnRekapTambahLog, [data-rekap-tambah-log]').forEach((btn) => {
+      btn.classList.toggle('hidden', !allowed);
+    });
+  }
+
   function initAdminRekapPanel() {
+    syncManualLogAccessUI();
     if (!_inited) {
       _inited = true;
       if (w.StitchPicker) {
@@ -856,14 +895,23 @@
     }
 
     if (_mode === 'logs') {
+      const allowManualLog = canManualLog();
       if (!rows.length) {
-        box.innerHTML = '<div class="p-8 text-center text-xs text-slate-400">Belum ada log presensi pada rentang tanggal ini. Klik <strong>Tambah Log</strong> untuk mencatat manual.</div>';
+        box.innerHTML = allowManualLog
+          ? '<div class="p-8 text-center text-xs text-slate-400">Belum ada log presensi pada rentang tanggal ini. Klik <strong>Tambah Log</strong> untuk mencatat manual.</div>'
+          : '<div class="p-8 text-center text-xs text-slate-400">Belum ada log presensi pada rentang tanggal ini.</div>';
         return;
       }
       if (!isWide) {
         box.innerHTML = `<div class="space-y-2.5">${rows.slice(0, 120).map((r) => {
           const logId = esc(getLogId(r));
           const jenis = esc(r['Jenis Absen'] || r.jenis || '-');
+          const editBtn = allowManualLog
+            ? `<button type="button" onclick="openAdminLogEditById('${logId}')" class="min-h-[34px] px-3 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer">
+                  <span class="material-symbols-outlined text-[14px]">edit</span>
+                  <span>Edit</span>
+                </button>`
+            : '';
           return `
             <div class="rounded-2xl border border-slate-200 dark:border-slate-700 p-3.5 bg-slate-50/70 dark:bg-slate-800/40 space-y-2">
               <div class="flex items-start justify-between gap-2">
@@ -875,10 +923,7 @@
               </div>
               <div class="flex items-center justify-between text-[11px] font-mono text-slate-600 dark:text-slate-300 tabular-nums">
                 <span>${esc(String(r.Tanggal || '').slice(0, 10))} • ${esc(r.Jam || '-')} WITA</span>
-                <button type="button" onclick="openAdminLogEditById('${logId}')" class="min-h-[34px] px-3 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer">
-                  <span class="material-symbols-outlined text-[14px]">edit</span>
-                  <span>Edit</span>
-                </button>
+                ${editBtn}
               </div>
               ${r.Ket ? `<p class="text-[11px] text-slate-500 break-words">${esc(r.Ket)}</p>` : ''}
             </div>`;
@@ -892,8 +937,8 @@
                 <th class="p-2.5">Jam</th>
                 <th class="p-2.5">Pegawai / NIP</th>
                 <th class="p-2.5">Jenis Absen</th>
-                <th class="p-2.5">Keterangan</th>
-                <th class="p-2.5 text-right rounded-r-xl">Aksi</th>
+                <th class="p-2.5${allowManualLog ? '' : ' rounded-r-xl'}">Keterangan</th>
+                ${allowManualLog ? '<th class="p-2.5 text-right rounded-r-xl">Aksi</th>' : ''}
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -906,12 +951,12 @@
                     <td class="p-2.5"><p class="font-bold text-slate-900 dark:text-white">${esc(r.Nama || r.nama || '-')}</p><p class="text-[10px] font-mono text-slate-400 tabular-nums">${esc(r.NIP || r.nip || '-')}</p></td>
                     <td class="p-2.5"><span class="px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 text-[10px] font-bold">${esc(r['Jenis Absen'] || r.jenis || '-')}</span></td>
                     <td class="p-2.5 text-slate-500 max-w-xs truncate">${esc(r.Ket || '-')}</td>
-                    <td class="p-2.5 text-right">
+                    ${allowManualLog ? `<td class="p-2.5 text-right">
                       <button type="button" onclick="openAdminLogEditById('${logId}')" class="min-h-[34px] px-3 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1 cursor-pointer">
                         <span class="material-symbols-outlined text-[15px]">edit</span>
                         <span>Edit</span>
                       </button>
-                    </td>
+                    </td>` : ''}
                   </tr>`;
               }).join('')}
             </tbody>
@@ -921,6 +966,7 @@
     }
 
     // Mode Harian
+    const allowManualLog = canManualLog();
     if (!rows.length) {
       box.innerHTML = '<div class="p-8 text-center text-xs text-slate-400">Tidak ada data pegawai pada tanggal ini.</div>';
       return;
@@ -961,7 +1007,7 @@
             </div>
             <div class="flex items-center justify-between gap-2 pt-1">
               <span class="text-[11px] text-slate-500 truncate">${esc(r.ket || '-')}</span>
-              <div class="flex items-center gap-1.5 shrink-0">
+              ${allowManualLog ? `<div class="flex items-center gap-1.5 shrink-0">
                 <button type="button" onclick="openAdminLogQuickForEmployee('${key}', 'MASUK')" class="min-h-[32px] px-2.5 py-1 rounded-lg ${hasM ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' : 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'} text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
                   <span class="material-symbols-outlined text-[14px]">${hasM ? 'edit' : 'add'}</span>
                   <span>Masuk</span>
@@ -970,7 +1016,7 @@
                   <span class="material-symbols-outlined text-[14px]">${hasP ? 'edit' : 'add'}</span>
                   <span>Pulang</span>
                 </button>
-              </div>
+              </div>` : ''}
             </div>
           </div>`;
       }).join('')}</div>`;
@@ -986,8 +1032,8 @@
               <th class="p-2.5 text-center">Paraf</th>
               <th class="p-2.5 text-center">Pulang</th>
               <th class="p-2.5 text-center">Paraf</th>
-              <th class="p-2.5">Status / Ket</th>
-              <th class="p-2.5 text-right rounded-r-xl">Aksi Log</th>
+              <th class="p-2.5${allowManualLog ? '' : ' rounded-r-xl'}">Status / Ket</th>
+              ${allowManualLog ? '<th class="p-2.5 text-right rounded-r-xl">Aksi Log</th>' : ''}
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1009,7 +1055,7 @@
                   <td class="p-2.5 text-center font-mono font-bold tabular-nums">${esc(r.jamPulang || '-')}</td>
                   <td class="p-2.5 text-center">${hasP ? parafHtml : '-'}</td>
                   <td class="p-2.5 text-slate-600 dark:text-slate-300">${esc(r.ket || (hasM ? 'Hadir' : 'TB'))}</td>
-                  <td class="p-2.5 text-right">
+                  ${allowManualLog ? `<td class="p-2.5 text-right">
                     <div class="inline-flex items-center gap-1">
                       <button type="button" onclick="openAdminLogQuickForEmployee('${key}', 'MASUK')" title="${hasM ? 'Edit Log Masuk' : 'Tambah Log Masuk'}" class="min-h-[30px] px-2 py-1 rounded-lg ${hasM ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' : 'bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'} text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
                         <span class="material-symbols-outlined text-[14px]">${hasM ? 'edit' : 'add'}</span>
@@ -1020,7 +1066,7 @@
                         <span>Pulang</span>
                       </button>
                     </div>
-                  </td>
+                  </td>` : ''}
                 </tr>`;
             }).join('')}
           </tbody>
@@ -1917,6 +1963,14 @@
   }
 
   async function openAdminLogFormModal(logRecord = null, prefill = null) {
+    if (!canManualLog()) {
+      if (typeof w.showDynamicIsland === 'function') {
+        w.showDynamicIsland({ type: 'error', title: 'Akses Ditolak', message: 'Role Anda tidak memiliki izin Tambah & Edit Log Kehadiran.' });
+      } else if (w.Swal) {
+        w.Swal.fire('Akses Ditolak', 'Role Anda tidak memiliki izin Tambah & Edit Log Kehadiran.', 'warning');
+      }
+      return;
+    }
     ensureLogModalPickers();
     const initialPid = prefill?.id || logRecord?.ID || logRecord?.id || null;
     await populateLogPegawaiOptions(initialPid);
@@ -2244,6 +2298,12 @@
   w.updateAdminGeofenceMap = updateAdminGeofenceMap;
   w.setAdminMapLayer = setAdminMapLayer;
   w.useMyGpsForAdminMap = useMyGpsForAdminMap;
+  w.addEventListener('stitch:perms-updated', () => {
+    syncManualLogAccessUI();
+    if (_inited && d.getElementById('adminRekapListContainer')) {
+      filterAdminRekapList();
+    }
+  });
   // Seamless auto-sync saat ada perubahan log/pegawai dari tab lain atau setelah mutasi
   if (w.StitchSync && typeof w.StitchSync.on === 'function') {
     w.StitchSync.on(['presensi', 'admin', 'instansi'], (ev) => {

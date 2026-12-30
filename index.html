@@ -73,7 +73,7 @@
   <link rel="stylesheet" href="css/lib/leaflet.min.css" />
   <link rel="stylesheet" href="css/stitch-mobile.css" />
   <link rel="stylesheet" href="css/stitch-swal.css?v=20261123" />
-</head>
+<link rel="manifest" href="/manifest.webmanifest" /><meta name="theme-color" content="#2563eb" /><meta name="mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-status-bar-style" content="default" /><meta name="apple-mobile-web-app-title" content="Absensi" /><link rel="apple-touch-icon" href="/icons/pwa-192.png" /><script src="js/stitch-pwa.js?v=20261230" defer></script></head>
 <body class="min-h-screen flex flex-col antialiased bg-[#f8f9ff] dark:bg-[#0b1326] selection:bg-blue-600 selection:text-white">
 
   <!-- ── DYNAMIC ISLAND NOTIFICATION (IPHONE STYLE) ────────────────────── -->
@@ -213,11 +213,11 @@
 
           <!-- Tombol Presensi Lembur & Ajukan Keterangan -->
           <div class="pt-0.5 grid grid-cols-2 gap-2.5">
-            <button id="btnLemburPresensi" onclick="startLemburFlow()" type="button" class="tap-effect w-full py-3 px-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-200 font-bold text-xs shadow-xs border border-indigo-200/90 dark:border-indigo-800/80 flex items-center justify-center gap-1.5 transition-all cursor-pointer">
+            <button id="btnLemburPresensi" data-req-perms="lembur.create,lembur.view" onclick="startLemburFlow()" type="button" class="tap-effect w-full py-3 px-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-200 font-bold text-xs shadow-xs border border-indigo-200/90 dark:border-indigo-800/80 flex items-center justify-center gap-1.5 transition-all cursor-pointer">
               <span id="btnLemburIcon" class="material-symbols-outlined text-[19px] text-indigo-600 dark:text-indigo-400">more_time</span>
               <span id="btnLemburTitle" class="tracking-wide truncate">Mulai Lembur</span>
             </button>
-            <button id="btnAjukanKeterangan" onclick="openIzinModal()" type="button" class="tap-effect w-full py-3 px-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold text-xs shadow-xs border border-slate-200/90 dark:border-slate-700/80 flex items-center justify-center gap-1.5 transition-all cursor-pointer">
+            <button id="btnAjukanKeterangan" data-req-perms="keterangan.create,keterangan.approve,admin.izin" onclick="openIzinModal()" type="button" class="tap-effect w-full py-3 px-3 rounded-2xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold text-xs shadow-xs border border-slate-200/90 dark:border-slate-700/80 flex items-center justify-center gap-1.5 transition-all cursor-pointer">
               <span class="material-symbols-outlined text-[19px] text-amber-500">edit_note</span>
               <span class="tracking-wide truncate">Izin / Sakit / DL</span>
             </button>
@@ -1894,7 +1894,7 @@
             <span class="material-symbols-outlined text-[18px]">refresh</span>
             <span>Segarkan</span>
           </button>
-          <button type="button" onclick="openAdminLogFormModal()" class="min-h-[44px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer">
+          <button id="btnRekapTambahLog" data-rekap-tambah-log type="button" onclick="openAdminLogFormModal()" class="min-h-[44px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer">
             <span class="material-symbols-outlined text-[18px]">add_circle</span>
             <span>Tambah Log</span>
           </button>
@@ -4434,7 +4434,7 @@
   <script src="js/face.js?v=20261125"></script>
   <script src="js/auto-absen-login.js"></script>
   <script src="js/auth.js?v=20261123"></script>
-  <script src="js/admin-core.js?v=20261127"></script>
+  <script src="js/admin-core.js?v=20261230"></script>
   <script type="module" src="js/dev-tools.js"></script>
 
   <!-- Modular Stitch Controllers -->
@@ -4452,6 +4452,6 @@
   <script src="js/stitch-arsip-agenda.js?v=20261222"></script>
   <script src="js/stitch-admin-mobile.js?v=20261124"></script>
   <script src="js/rekap-pdf.js"></script>
-  <script src="js/stitch-admin-rekap.js?v=20261201c"></script>
+  <script src="js/stitch-admin-rekap.js?v=20261230"></script>
 </body>
 </html>

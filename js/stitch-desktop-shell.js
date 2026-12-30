@@ -121,7 +121,7 @@
       items: [
         {
           key: 'admin:adminSectionRekap',
-          perms: ['admin.rekap', 'presensi.view_all'],
+          perms: ['admin.rekap', 'presensi.view_all', 'admin.tambah_log', 'presensi.manual_entry'],
           label: 'Rekap Semua Pegawai',
           hint: 'Preview berkop, PDF (F4) & Excel',
           icon: 'analytics',
@@ -172,7 +172,7 @@
         },
         {
           key: 'tpp',
-          perms: ['admin.rekap', 'presensi.view_all'],
+          perms: ['admin.rekap', 'presensi.view_all', 'admin.tambah_log', 'presensi.manual_entry'],
           label: 'Cetak Rekap TPP',
           hint: 'Rekap disiplin & laporan PDF',
           icon: 'receipt_long',

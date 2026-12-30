@@ -2,6 +2,7 @@
 // saat pegawai mengajukan IZIN (status PENDING). Semua operasi DB dan stream
 // bersifat fail-soft agar tidak pernah memblokir penyimpanan pengajuan izin.
 import { hasAnyPerm } from './auth.js';
+import { isKabidScopedUser, sameBidang } from './izin-scope.js';
 
 const ADMIN_ROLE_SET = new Set([
   'ADMIN',
@@ -67,14 +68,14 @@ function writeSseEvent(res, eventName, payload) {
 export function createAdminNotificationHub({ query, heartbeatMs = 25000 } = {}) {
   const clients = new Set();
 
-  async function findAdminRecipients(instansiId) {
+  async function findAdminRecipients(instansiId, empBidang = '') {
     if (typeof query !== 'function') return [];
     const inst = String(instansiId || 'bapperida').trim() || 'bapperida';
     let rows = [];
     try {
       const res = await query(
         `SELECT u.id::text AS id, COALESCE(u."NIP", '') AS nip, u.role, u.is_admin, u.instansi_id,
-                ar.permissions AS role_permissions
+                u.bidang, u."Jabatan" AS jabatan, ar.permissions AS role_permissions
          FROM user_list u
          LEFT JOIN absen_roles ar ON ar.id = UPPER(REPLACE(TRIM(COALESCE(u.role, '')), ' ', '_'))
          WHERE UPPER(COALESCE(u."Status", 'AKTIF')) NOT IN ('NONAKTIF', 'INACTIVE')
@@ -88,7 +89,7 @@ export function createAdminNotificationHub({ query, heartbeatMs = 25000 } = {}) 
     } catch (_) {
       try {
         const res = await query(
-          `SELECT id::text AS id, COALESCE("NIP", '') AS nip, role, is_admin, instansi_id
+          `SELECT id::text AS id, COALESCE("NIP", '') AS nip, role, is_admin, instansi_id, bidang, "Jabatan" AS jabatan
            FROM user_list
            WHERE UPPER(COALESCE("Status", 'AKTIF')) NOT IN ('NONAKTIF', 'INACTIVE')
              AND (
@@ -108,6 +109,7 @@ export function createAdminNotificationHub({ query, heartbeatMs = 25000 } = {}) 
     const recipients = [];
     for (const row of rows) {
       if (!isIzinAdminUser(row)) continue;
+      if (isKabidScopedUser(row) && !sameBidang(row.bidang, empBidang)) continue;
       const nip = String(row.nip || '').trim();
       const id = String(row.id || '').trim();
       const targetUserId = nip || id;
@@ -123,12 +125,13 @@ export function createAdminNotificationHub({ query, heartbeatMs = 25000 } = {}) 
     return recipients;
   }
 
-  function broadcastToInstansi(instansiId, eventName, payload) {
+  function broadcastToInstansi(instansiId, eventName, payload, empBidang = '') {
     const inst = String(instansiId || 'bapperida').trim() || 'bapperida';
     let delivered = 0;
     for (const client of clients) {
       const sameInst = client.isSuperadmin || !client.instansiId || client.instansiId === inst;
       if (!sameInst) continue;
+      if (client.isKabidScoped && !sameBidang(client.bidang, empBidang)) continue;
       try {
         writeSseEvent(client.res, eventName, payload);
         delivered += 1;
@@ -144,6 +147,7 @@ export function createAdminNotificationHub({ query, heartbeatMs = 25000 } = {}) 
     nama = '',
     nip = '',
     jabatan = '',
+    bidang = '',
     ket = '',
     tglRange = '',
     durasi = 1,
@@ -152,7 +156,7 @@ export function createAdminNotificationHub({ query, heartbeatMs = 25000 } = {}) 
     const inst = String(instansi_id || 'bapperida').trim() || 'bapperida';
     const { title, message } = buildIzinAdminNotifContent({ nama, nip, tglRange, durasi, ket });
     const createdAt = new Date().toISOString();
-    const recipients = await findAdminRecipients(inst);
+    const recipients = await findAdminRecipients(inst, bidang);
 
     let savedId = null;
     if (typeof query === 'function' && recipients.length > 0) {
@@ -185,6 +189,7 @@ export function createAdminNotificationHub({ query, heartbeatMs = 25000 } = {}) 
       nama: String(nama || 'Pegawai').trim() || 'Pegawai',
       nip: String(nip || '').trim(),
       jabatan: String(jabatan || '').trim(),
+      bidang: String(bidang || '').trim(),
       tgl_range: String(tglRange || '').trim(),
       durasi: Math.max(1, Number(durasi) || 1),
       keterangan: truncateText(ket, 220),
@@ -192,7 +197,7 @@ export function createAdminNotificationHub({ query, heartbeatMs = 25000 } = {}) 
       created_at: createdAt,
     };
 
-    const delivered = broadcastToInstansi(inst, 'izin_pending', eventPayload);
+    const delivered = broadcastToInstansi(inst, 'izin_pending', eventPayload, bidang);
     return {
       recipients: recipients.map((r) => r.targetUserId),
       delivered,
@@ -205,6 +210,7 @@ export function createAdminNotificationHub({ query, heartbeatMs = 25000 } = {}) 
     status = 'DISETUJUI',
     nama = '',
     nip = '',
+    bidang = '',
     instansi_id = 'bapperida',
   } = {}) {
     const inst = String(instansi_id || 'bapperida').trim() || 'bapperida';
@@ -213,10 +219,11 @@ export function createAdminNotificationHub({ query, heartbeatMs = 25000 } = {}) 
       status: String(status || 'DISETUJUI').toUpperCase(),
       nama: String(nama || '').trim(),
       nip: String(nip || '').trim(),
+      bidang: String(bidang || '').trim(),
       instansi_id: inst,
       updated_at: new Date().toISOString(),
     };
-    const delivered = broadcastToInstansi(inst, 'izin_resolved', payload);
+    const delivered = broadcastToInstansi(inst, 'izin_resolved', payload, bidang);
     return { delivered, payload };
   }
 
@@ -234,6 +241,8 @@ export function createAdminNotificationHub({ query, heartbeatMs = 25000 } = {}) 
       userId: String(req.user?.id || '').trim(),
       nip: String(req.user?.nip || '').trim(),
       instansiId: String(req.user?.instansi_id || '').trim(),
+      bidang: String(req.user?.bidang || '').trim(),
+      isKabidScoped: isKabidScopedUser(req.user),
       isSuperadmin: normRole === 'SUPERADMIN' || normRole === 'SUPER_ADMIN',
       timer: null,
       cleanup: null,

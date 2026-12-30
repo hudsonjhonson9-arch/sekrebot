@@ -73,7 +73,7 @@
     .tabular-nums { font-variant-numeric: tabular-nums; }
   </style>
   <link rel="stylesheet" href="css/stitch-swal.css" />
-</head>
+<link rel="manifest" href="/manifest.webmanifest" /><meta name="theme-color" content="#2563eb" /><meta name="mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-capable" content="yes" /><meta name="apple-mobile-web-app-status-bar-style" content="default" /><meta name="apple-mobile-web-app-title" content="Absensi" /><link rel="icon" type="image/png" href="/icons/pwa-192.png" /><link rel="apple-touch-icon" href="/icons/pwa-192.png" /><script src="js/stitch-pwa.js?v=20261230" defer></script></head>
 <body class="bg-surface font-sans text-on-surface antialiased min-h-screen">
 
   <!-- ───────────────────────────────────────────────────────────────── -->
@@ -226,11 +226,11 @@
             </div>
           </div>
           <div class="flex items-center gap-2.5">
-            <button onclick="openAjukanKeteranganModal()" class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-bold transition-all border border-outline-variant/40 cursor-pointer">
+            <button data-req-perms="keterangan.create,keterangan.approve,admin.izin" onclick="openAjukanKeteranganModal()" class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-bold transition-all border border-outline-variant/40 cursor-pointer">
               <span class="material-symbols-outlined text-[18px] text-blue-600">assignment_add</span>
               <span>Ajukan Izin / Cuti</span>
             </button>
-            <a href="cetak-tpp.html" class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-sm cursor-pointer">
+            <a data-req-perms="admin.rekap,presensi.view_all,presensi.eslip" href="cetak-tpp.html" class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-sm cursor-pointer">
               <span class="material-symbols-outlined text-[18px]">receipt_long</span>
               <span>Cetak Slip TPP</span>
             </a>

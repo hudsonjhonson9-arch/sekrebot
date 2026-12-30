@@ -68,7 +68,7 @@ export function hashDeviceToken(token) {
 // menunggu token kedaluwarsa. revoked_at IS NULL writable di luar is_active supaya
 // token yang dicabut tidak bisa dihidupkan lagi dengan sekadar menggeser flag.
 export const DEVICE_LOOKUP_SQL =
-  'SELECT u.id::text AS id, u."NIP" AS nip, u.role, u.is_admin, u.instansi_id, ar.permissions AS role_permissions ' +
+  'SELECT u.id::text AS id, u."NIP" AS nip, u.role, u.is_admin, u.instansi_id, ar.permissions AS role_permissions, u.bidang, u."Jabatan" AS jabatan ' +
   'FROM device_sessions d ' +
   'JOIN user_list u ON u.id::text = d.user_id ' +
   'LEFT JOIN absen_roles ar ON ar.id = UPPER(REPLACE(TRIM(COALESCE(u.role, \'\')), \' \', \'_\')) ' +
@@ -92,7 +92,7 @@ export const DEVICE_LOOKUP_SQL =
 // ponytail: hash scan 47 baris per session, tidak masalah; kalau user_list jadi
 // ratusan ribu, pakai u.id = s.user_id::bigint plus index.
 export const SESSION_LOOKUP_SQL =
-  'SELECT u.id::text AS id, u."NIP" AS nip, u.role, u.is_admin, u.instansi_id, ar.permissions AS role_permissions ' +
+  'SELECT u.id::text AS id, u."NIP" AS nip, u.role, u.is_admin, u.instansi_id, ar.permissions AS role_permissions, u.bidang, u."Jabatan" AS jabatan ' +
   'FROM auth_sessions s ' +
   'JOIN user_list u ON u.id::text = s.user_id ' +
   'LEFT JOIN absen_roles ar ON ar.id = UPPER(REPLACE(TRIM(COALESCE(u.role, \'\')), \' \', \'_\')) ' +
@@ -230,6 +230,16 @@ export function createRequireRole(defaultDeps = {}) {
       };
       Object.defineProperty(req.user, 'permissions', {
         value: rolePerms,
+        enumerable: false,
+        configurable: true,
+      });
+      Object.defineProperty(req.user, 'bidang', {
+        value: row.bidang != null ? String(row.bidang) : '',
+        enumerable: false,
+        configurable: true,
+      });
+      Object.defineProperty(req.user, 'jabatan', {
+        value: row.jabatan != null ? String(row.jabatan) : '',
         enumerable: false,
         configurable: true,
       });

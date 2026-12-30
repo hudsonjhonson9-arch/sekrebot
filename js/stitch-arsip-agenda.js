@@ -1428,7 +1428,7 @@
     try {
       const role = String(localStorage.getItem('MY_ROLE') || '').toUpperCase().trim();
       if (['ADMIN', 'SUPERADMIN', 'SUPER_ADMIN', 'DEVELOPER', 'PIMPINAN', 'KABAN', 'KEPALA', 'SEKRETARIS', 'KABID'].includes(role)) return true;
-      const perms = JSON.parse(localStorage.getItem('MY_PERMISSIONS') || '[]');
+      const perms = JSON.parse(localStorage.getItem('MY_PERMS') || localStorage.getItem('MY_PERMISSIONS') || '[]');
       if (Array.isArray(perms) && (perms.includes('arsip.disposisi') || perms.includes('admin.all') || perms.includes('*'))) return true;
       const jab = String(localStorage.getItem('MY_JABATAN') || '').trim();
       if (/\b(kepala\s*(badan|bapperida|bidang)|sekretaris)\b/i.test(jab)) return true;
